@@ -77,7 +77,7 @@ SpyderPlayerApp::SpyderPlayerApp(QWidget *parent, AppData *appData): QWidget(par
     //ui_.ControlPanel = &controlpanel_;
     controlpanel_.hide();
     controlpanel_.show();
-    ui_.Horizontal_splitter->setSizes({450, 1000});
+    ui_.Horizontal_splitter->setSizes({350, 1000});
     ui_.Vertical_splitter->setSizes({800, 1});
     ui_.Horizontal_splitter->installEventFilter(this);
     ui_.Vertical_splitter->installEventFilter(this);
@@ -184,7 +184,7 @@ SpyderPlayerApp::SpyderPlayerApp(QWidget *parent, AppData *appData): QWidget(par
     connect(stalledVideoTimer_, &QTimer::timeout, this, &SpyderPlayerApp::StalledVideoDetected);
     
     playbackStatusTimer_ = new QTimer(this);
-    int interval = appData_->PlayerType_ == ENUM_PLAYER_TYPE::QTMEDIA ? 3000 : 10000;
+    int interval = appData_->PlayerType_ == ENUM_PLAYER_TYPE::QTMEDIA ? 3000 : 7000;
     playbackStatusTimer_->setInterval(interval);
     connect(playbackStatusTimer_, &QTimer::timeout, this, &SpyderPlayerApp::UpdatePlaybackStatus);
 
@@ -663,7 +663,7 @@ void SpyderPlayerApp::PlayerNormalScreen()
     controlpanelFS_.hide();
     overlay_->SetTitleVisible(false);
     setWindowState(Qt::WindowState::WindowNoState);
-    ui_.Horizontal_splitter->setSizes({450, 1000});  // Restore left side
+    ui_.Horizontal_splitter->setSizes({350, 1000});  // Restore left side
     ui_.Vertical_splitter->setSizes({800, 1});
     ui_.Horizontal_splitter->setHandleWidth(2);
     ui_.Vertical_splitter->setHandleWidth(0);
@@ -797,7 +797,10 @@ void SpyderPlayerApp::TogglePlaylistView()
     else
     {
         PRINT << "TogglePlaylistView - SHOW";
-        ui_.Horizontal_splitter->setSizes({450, 1000});  // Show left side
+        if (isFullScreen_)
+            ui_.Horizontal_splitter->setSizes({275, 1000}); 
+        else
+            ui_.Horizontal_splitter->setSizes({350, 1000});  
         ui_.Horizontal_splitter->setHandleWidth(2);
 
         isPlaylistVisible_ = true;
