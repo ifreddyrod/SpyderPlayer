@@ -49,6 +49,7 @@ public:
     int playNext  = Qt::Key::Key_Period;
     int playPrevious = Qt::Key::Key_Comma;
     int stopVideo = Qt::Key::Key_S;
+    int toggleControlPanel = Qt::Key::Key_Z;
 
     // New methods to get and modify all hotkeys
     QMap<QString, int> GetAllHotkeys() const;
@@ -73,6 +74,10 @@ public:
     QVector<PlayListEntry> PlayLists_;
     string dataFilePath_;
     bool EnableHWAcceleration_;
+    int WindowWidth_;
+    int WindowHeight_;
+    int WindowX_;
+    int WindowY_;
 
     AppData(const string& filePath);
     void Load(const string& filePath);

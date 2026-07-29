@@ -60,6 +60,7 @@ QMap<QString, int> AppHotKeys::GetAllHotkeys() const
     hotkeys["playNext"] = playNext;
     hotkeys["playPrevious"] = playPrevious;
     hotkeys["stopVideo"] = stopVideo;
+    hotkeys["toggleControlPanel"] = toggleControlPanel;
     return hotkeys;
 }
 
@@ -86,6 +87,7 @@ void AppHotKeys::UpdateFromMap(const QMap<QString, int>& hotkeys)
     if (hotkeys.contains("playNext")) playNext = hotkeys["playNext"];
     if (hotkeys.contains("playPrevious")) playPrevious = hotkeys["playPrevious"];
     if (hotkeys.contains("stopVideo")) stopVideo = hotkeys["stopVideo"];
+    if (hotkeys.contains("toggleControlPanel")) toggleControlPanel = hotkeys["toggleControlPanel"];
 }
 
 AppHotKeys AppHotKeys::ValidateAndCreate(const QMap<QString, int>& data) 
@@ -128,6 +130,10 @@ void AppData::CreateDefaultSettings()
     PlayListsPath_ = ""; // Set default path as needed
     RetryCount_ = 5;
     RetryDelay_ = 500;
+    WindowWidth_ = -1;
+    WindowHeight_ = -1;
+    WindowX_ = -1;
+    WindowY_ = -1;
     
     // HotKeys_ already has default values from its constructor
     
@@ -238,6 +244,59 @@ void AppData::Load(const string& filePath)
         PRINT << "Retry Count: " << RetryCount_;
         PRINT << "Retry Delay: " << RetryDelay_;
         
+        // Parse Window Width
+        if (root.contains("WindowWidth")) 
+        {
+            WindowWidth_ = root["WindowWidth"].toInt();
+        } 
+        else 
+        {
+            WindowWidth_ = -1;
+            root["WindowWidth"] = WindowWidth_;
+            needsSaving = true;
+            PRINT << "Missing WindowWidth, using default";
+        }
+
+        // Parse Window Height
+        if (root.contains("WindowHeight")) 
+        {
+            WindowHeight_ = root["WindowHeight"].toInt();
+        } 
+        else 
+        {
+            WindowHeight_ = -1;
+            root["WindowHeight"] = WindowHeight_;
+            needsSaving = true;
+            PRINT << "Missing WindowHeight, using default";
+        }
+
+        // Parse Window X
+        if (root.contains("WindowX")) 
+        {
+            WindowX_ = root["WindowX"].toInt();
+        } 
+        else 
+        {
+            WindowX_ = -1;
+            root["WindowX"] = WindowX_;
+            needsSaving = true;
+            PRINT << "Missing WindowX, using default";
+        }
+
+        // Parse Window Y
+        if (root.contains("WindowY")) 
+        {
+            WindowY_ = root["WindowY"].toInt();
+        } 
+        else 
+        {
+            WindowY_ = -1;
+            root["WindowY"] = WindowY_;
+            needsSaving = true;
+            PRINT << "Missing WindowY, using default";
+        }
+
+        // Parse VLC Setup Flags
         if (root.contains("VLCSetupArgs"))
         {
             VLCSetupArgs_ = root["VLCSetupArgs"].toString();
@@ -251,6 +310,7 @@ void AppData::Load(const string& filePath)
             PRINT << "Missing VLC Setup Flags, using default";
         }
 
+        // Parse Enable File Logging
         if (root.contains("EnableFileLogging"))
         {
             EnableFileLogging_ = root["EnableFileLogging"].toBool();
@@ -263,6 +323,7 @@ void AppData::Load(const string& filePath)
             PRINT << "Missing EnableFileLogging, using default";
         }
 
+        // Parse HW Acceleration
         if (root.contains("EnableHWAcceleration"))
         {
             EnableHWAcceleration_ = root["EnableHWAcceleration"].toBool();
@@ -483,6 +544,10 @@ void AppData::Save()
         root["VLCSetupArgs"] = VLCSetupArgs_; 
         root["EnableFileLogging"] = EnableFileLogging_;
         root["EnableHWAcceleration"] = EnableHWAcceleration_;
+        root["WindowWidth"] = WindowWidth_;
+        root["WindowHeight"] = WindowHeight_;
+        root["WindowX"] = WindowX_;
+        root["WindowY"] = WindowY_;
         
         // Add hotkeys - use getAllHotkeys() for consistency
         QJsonObject hotkeysJson;

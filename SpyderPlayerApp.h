@@ -47,6 +47,7 @@ private:
     string platform_ = "";
     bool isFullScreen_ = false; 
     bool isPlaylistVisible_ = true;
+    bool isControlPanelVisible_ = true;
     bool isInitializing_ = false;
     bool mouseMoveActive_ = false;
     QPoint mousePressPos_;
@@ -92,6 +93,7 @@ private:
     void PlayerFullScreen();
     void PlayerMinimized();
     void ShowControlPanel(bool initial = false);
+    void ToggleControlPanel();
     void TogglePlaylistView();
     void ChangePlayingUIStates(bool isPlaying);
     void PlaybackStateChanged(ENUM_PLAYER_STATE state);

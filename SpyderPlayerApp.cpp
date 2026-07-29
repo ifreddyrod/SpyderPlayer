@@ -38,15 +38,24 @@ SpyderPlayerApp::SpyderPlayerApp(QWidget *parent, AppData *appData): QWidget(par
     QScreen *screen = QApplication::primaryScreen();
     QRect screenGeometry = screen->geometry();
 
-    // Resize to 80%
-    int screenWidth = screenGeometry.width() * 0.75;
-    int screenHeight = screenGeometry.height() * 0.9;
-    resize(screenWidth, screenHeight);
+    // Default Window Position and Size
+    if(appData_->WindowHeight_ < 0 || appData_->WindowWidth_ < 0 || appData_->WindowX_ < 0 || appData_->WindowY_ < 0)
+    {
+        // Resize to 80%
+        int screenWidth = screenGeometry.width() * 0.75;
+        int screenHeight = screenGeometry.height() * 0.9;
+        resize(screenWidth, screenHeight);
 
-    // Center the window
-    int x = (screenGeometry.width() - screenWidth) / 2;
-    int y = (screenGeometry.height() - screenHeight) / 3;
-    move(x, y);
+        // Center the window
+        int x = (screenGeometry.width() - screenWidth) / 2;
+        int y = (screenGeometry.height() - screenHeight) / 3;
+        move(x, y);
+    }
+    else
+    {
+        resize(appData_->WindowWidth_, appData_->WindowHeight_);
+        move(appData_->WindowX_, appData_->WindowY_);
+    }
 
     //-----------------------------
     // Load AppData from file
@@ -239,6 +248,13 @@ void SpyderPlayerApp::closeEvent(QCloseEvent *event)
     PRINT << "SpyderPlayerApp closeEvent received";
     overlay_->hide();
     player_->Stop(); // Ensure VLC playback is stopped
+    // Save Window Size
+    appData_->WindowWidth_ = width();
+    appData_->WindowHeight_ = height();
+    // Save Window Position
+    appData_->WindowX_ = x();
+    appData_->WindowY_ = y();
+    appData_->Save();
     event->accept(); // Allow closing
 }
 
@@ -515,6 +531,10 @@ bool SpyderPlayerApp::eventFilter(QObject *object, QEvent *event)
             {
                 ShowSettings();
             }
+            else if(keyEvent->key() ==  appData_->HotKeys_.toggleControlPanel)
+            {
+                ToggleControlPanel();
+            }
 
             // Only process these if Playlist Tree is not focused
             else if (!playlistManager_->PlaylistTreeHasFocus())
@@ -673,6 +693,7 @@ void SpyderPlayerApp::PlayerNormalScreen()
     inactivityTimer_->stop();
     //setFocus();
     isFullScreen_ = false;
+    isControlPanelVisible_ = true;
     ShowControlPanel();
     //overlay_->show();
     //##overlay_->hide();
@@ -699,6 +720,7 @@ void SpyderPlayerApp::PlayerFullScreen()
     ui_.Horizontal_splitter->setSizes({0, 800});  // Hide left side
     ui_.Vertical_splitter->setSizes({800, 0});
     isPlaylistVisible_ = false;
+    isControlPanelVisible_ = false;
     setWindowState(Qt::WindowState::WindowFullScreen);
     isFullScreen_ = true;
     player_->ChangeUpdateTimerInterval(true);
@@ -779,6 +801,24 @@ void SpyderPlayerApp::ShowControlPanel(bool initial)
         controlpanelFS_.hide();
     }
       
+}
+
+void SpyderPlayerApp::ToggleControlPanel()
+{
+    if (!isFullScreen_ && isControlPanelVisible_)
+    {
+        isControlPanelVisible_ = false;
+        ui_.Vertical_splitter->setSizes({800, 0});
+        QTimer::singleShot(200, this, [this]() { overlay_->Resize();});
+        QTimer::singleShot(300, this, [this]() { activateWindow();});
+    }
+    else if(!isFullScreen_ && !isControlPanelVisible_)
+    {
+        isControlPanelVisible_ = true;
+        ui_.Vertical_splitter->setSizes({800, 1});
+        QTimer::singleShot(200, this, [this]() { overlay_->Resize();});
+        QTimer::singleShot(300, this, [this]() { activateWindow();});        
+    }
 }
 
 void SpyderPlayerApp::TogglePlaylistView()
