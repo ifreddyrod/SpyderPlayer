@@ -1,0 +1,175 @@
+name: SpyderPlayer build
+
+'on':
+  push:
+    branches: [cleanup/project-structure, main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spyderplayer-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  QT_VERSION: '6.12.1'
+  VLC_VERSION: '3.0.23'
+
+jobs:
+  build:
+    name: ${{ matrix.target }} Release
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: macOS Intel
+            runner: macos-26-intel
+            cpu: x86_64
+            vlc_arch: intel64
+            qt_arch: clang_64
+          - target: macOS Apple Silicon
+            runner: macos-26
+            cpu: arm64
+            vlc_arch: arm64
+            qt_arch: clang_64
+          - target: Windows x64 MSVC
+            runner: windows-2025
+            qt_arch: win64_msvc2022_64
+          - target: Linux x64 GCC
+            runner: ubuntu-24.04
+            qt_arch: linux_gcc_64
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Linux development packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libvlc-dev libgl1-mesa-dev libxkbcommon-dev
+          pkg-config --modversion libvlc
+
+      - name: Configure MSVC x64
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Qt and Qt Multimedia
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          arch: ${{ matrix.qt_arch }}
+          modules: qtmultimedia
+          aqtversion: '==3.3.0'
+
+      - name: Download VLC SDK and verify VideoLAN checksum
+        if: runner.os != 'Linux'
+        shell: bash
+        env:
+          VLC_ARCH: ${{ matrix.vlc_arch }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            file="vlc-$VLC_VERSION-$VLC_ARCH.dmg"
+            platform=macosx
+          else
+            file="vlc-$VLC_VERSION-win64.zip"
+            platform=win64
+          fi
+          url="https://download.videolan.org/pub/videolan/vlc/$VLC_VERSION/$platform/$file"
+          curl -fsSL --retry 3 "$url" -o "$file"
+          curl -fsSL --retry 3 "$url.sha256" -o "$file.sha256"
+          python_cmd=python3
+          if [[ "$RUNNER_OS" == Windows ]]; then python_cmd=python; fi
+          "$python_cmd" - "$file" <<'PY'
+          import hashlib, pathlib, re, sys
+          archive = pathlib.Path(sys.argv[1])
+          checksums = pathlib.Path(str(archive) + ".sha256").read_text()
+          actual = hashlib.sha256(archive.read_bytes()).hexdigest()
+          if actual not in re.findall(r"\b[a-f0-9]{64}\b", checksums.lower()):
+              sys.exit(f"SHA-256 mismatch for {archive}")
+          print(archive, actual)
+          PY
+
+      - name: Compile and check macOS executable
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          CPU: ${{ matrix.cpu }}
+          VLC_ARCH: ${{ matrix.vlc_arch }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$CPU"
+          mount="$RUNNER_TEMP/vlc-volume"
+          mkdir -p "$mount"
+          hdiutil attach "$RUNNER_TEMP/vlc-$VLC_VERSION-$VLC_ARCH.dmg" -readonly -nobrowse -mountpoint "$mount"
+          trap 'hdiutil detach "$mount"' EXIT
+          export VLC_ROOT="$mount/VLC.app/Contents/MacOS"
+          lipo "$VLC_ROOT/lib/libvlc.dylib" -verify_arch "$CPU"
+          mkdir -p build
+          cd build
+          qmake -v
+          qmake ../SpyderPlayer.pro CONFIG+=release CONFIG-=debug "QMAKE_APPLE_DEVICE_ARCHS=$CPU"
+          make -j"$(sysctl -n hw.logicalcpu)"
+          exe="SpyderPlayer.app/Contents/MacOS/SpyderPlayer"
+          file "$exe"
+          test "$(lipo -archs "$exe")" = "$CPU"
+
+      - name: Prepare VLC SDK and compile with MSVC
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = "$env:RUNNER_TEMP/vlc-$env:VLC_VERSION-win64.zip"
+          Expand-Archive -LiteralPath $archive -DestinationPath "$env:RUNNER_TEMP/vlc-sdk"
+          $env:VLC_ROOT = "$env:RUNNER_TEMP/vlc-sdk/vlc-$env:VLC_VERSION".Replace('\', '/')
+          $dll = "$env:VLC_ROOT/libvlc.dll"
+          $lib = "$env:VLC_ROOT/sdk/lib/libvlc.lib"
+          if (!(Test-Path "$env:VLC_ROOT/sdk/include/vlc/vlc.h")) { throw "VLC SDK headers missing" }
+          if (!(Test-Path $lib)) {
+            # Some VLC archives ship only a GNU import library.
+            $def = "$env:RUNNER_TEMP/libvlc.def"
+            $exports = dumpbin.exe /nologo /exports $dll
+            if ($LASTEXITCODE) { throw "dumpbin failed" }
+            $symbols = @($exports | ForEach-Object {
+              if ($_ -match '^\s*\d+\s+[0-9A-F]+\s+[0-9A-F]+\s+(libvlc_\w+)') { $Matches[1] }
+            })
+            if ($symbols -notcontains 'libvlc_new') { throw "Missing libvlc_new export" }
+            @('LIBRARY libvlc.dll', 'EXPORTS') + $symbols | Set-Content -Encoding ascii $def
+            New-Item -Force -ItemType Directory "$env:VLC_ROOT/sdk/lib" | Out-Null
+            lib.exe /nologo /machine:x64 "/def:$def" "/out:$lib"
+            if ($LASTEXITCODE) { throw "MSVC import library generation failed" }
+          }
+          New-Item -ItemType Directory -Force build | Out-Null
+          Set-Location build
+          qmake -v
+          qmake ../SpyderPlayer.pro 'CONFIG+=release' 'CONFIG-=debug'
+          if ($LASTEXITCODE) { throw "qmake failed" }
+          nmake.exe /NOLOGO
+          if ($LASTEXITCODE) { throw "nmake failed" }
+          $headers = dumpbin.exe /headers release/SpyderPlayer.exe
+          if ($LASTEXITCODE -or !($headers -match '8664 machine')) { throw "Expected an x64 executable" }
+          $headers | Select-String '8664 machine'
+
+      - name: Compile and check Linux executable
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          cd build
+          qmake -v
+          qmake ../SpyderPlayer.pro CONFIG+=release CONFIG-=debug
+          make -j"$(nproc)"
+          test -x ./SpyderPlayer
+          file ./SpyderPlayer | grep 'ELF 64-bit.*x86-64'
+
