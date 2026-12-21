@@ -1,10 +1,89 @@
-*.code-workspace
-.vscode
-.DS_Store
-
+#---------------------------------------
+# Qt Creator
+#---------------------------------------
 *.pro.user
 *.pro.user.*
 *.autosave
+*.qmlproject.user
+.qtcreator/
 
-build
-dist
+#---------------------------------------
+# Qt / qmake generated files
+#---------------------------------------
+.qmake.stash
+.qmake.cache
+Makefile
+Makefile.Debug
+Makefile.Release
+moc_*.cpp
+moc_*.h
+*.moc
+qrc_*.cpp
+ui_*.h
+object_script.*
+
+#---------------------------------------
+# Build directories
+#---------------------------------------
+/build/
+/build-*/
+/debug/
+/release/
+/dist/
+/deploy-output/
+
+#---------------------------------------
+# Compiler and linker artifacts
+#---------------------------------------
+*.o
+*.obj
+*.pch
+*.pdb
+*.ilk
+*.exp
+*.d
+*.res
+
+#---------------------------------------
+# Visual Studio / VS Code
+#---------------------------------------
+.vs/
+.vscode/
+*.code-workspace
+*.vcxproj.user
+*.suo
+
+#---------------------------------------
+# macOS
+#---------------------------------------
+.DS_Store
+*.app/
+*.dSYM/
+*.dmg
+*.xcuserdata/
+xcuserdata/
+
+#---------------------------------------
+# Windows
+#---------------------------------------
+Thumbs.db
+Desktop.ini
+*.exe
+*.msi
+
+#---------------------------------------
+# Linux
+#---------------------------------------
+/SpyderPlayer
+*.AppImage
+*.deb
+*.rpm
+
+#---------------------------------------
+# Temporary files
+#---------------------------------------
+*.log
+*.tmp
+*.bak
+*~
+
