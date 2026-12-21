@@ -197,6 +197,79 @@ jobs:
           if ($LASTEXITCODE -or !($headers -match '8664 machine')) { throw "Expected an x64 executable" }
           $headers | Select-String '8664 machine'
 
+      - name: Package Windows x64 portable build
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vlc = "$env:RUNNER_TEMP/vlc-sdk/vlc-$env:VLC_VERSION"
+          $dest = "$env:GITHUB_WORKSPACE/dist/SpyderPlayer"
+          New-Item -ItemType Directory -Path $dest -Force | Out-Null
+          Copy-Item build/release/SpyderPlayer.exe $dest
+
+          # Stage the DLLs before scanning the executable. Keep VLC's plugin
+          # directory separate from Qt's platforms and multimedia directories.
+          Copy-Item "$vlc/libvlc.dll","$vlc/libvlccore.dll" $dest
+          Copy-Item "$vlc/plugins" $dest -Recurse
+          foreach ($item in 'lua','locale','COPYING.txt','AUTHORS.txt','THANKS.txt') {
+            if (Test-Path "$vlc/$item") { Copy-Item "$vlc/$item" $dest -Recurse }
+          }
+          & windeployqt.exe --release --no-compiler-runtime "$dest/SpyderPlayer.exe"
+          if ($LASTEXITCODE) { throw "windeployqt failed" }
+
+          # App-local CRT for the portable ZIP, without an installer.
+          $crt = Get-ChildItem "$env:VCToolsRedistDir/x64/Microsoft.VC*.CRT" -Directory |
+            Where-Object { Test-Path "$($_.FullName)/msvcp140.dll" } |
+            Select-Object -First 1
+          if (!$crt) { throw "MSVC x64 redistributable CRT directory missing" }
+          Copy-Item "$($crt.FullName)/*.dll" $dest -Force
+          foreach ($file in 'SpyderPlayer.exe','Qt6Core.dll','Qt6Widgets.dll','Qt6Multimedia.dll',
+                   'Qt6MultimediaWidgets.dll','platforms/qwindows.dll','multimedia/ffmpegmediaplugin.dll',
+                   'msvcp140.dll','vcruntime140.dll','libvlc.dll','libvlccore.dll',
+                   'plugins/codec/libavcodec_plugin.dll') {
+            if (!(Test-Path "$dest/$file")) { throw "Missing runtime file: $file" }
+          }
+
+      - name: Check Windows multimedia libraries in isolation
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: dist/SpyderPlayer
+        run: |
+          $python = (Get-Command python.exe).Source
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:VLC_PLUGIN_PATH = "$PWD\plugins"
+          Remove-Item Env:QT_PLUGIN_PATH -ErrorAction SilentlyContinue
+          @'
+          import ctypes as c, os
+          from pathlib import Path
+          root = Path.cwd()
+          with os.add_dll_directory(str(root)):
+              qt = [c.WinDLL(str(root / name)) for name in (
+                  "Qt6MultimediaWidgets.dll", "platforms/qwindows.dll",
+                  "multimedia/ffmpegmediaplugin.dll")]
+              vlc = c.CDLL(str(root / "libvlc.dll"))
+              vlc.libvlc_new.argtypes = [c.c_int, c.POINTER(c.c_char_p)]
+              vlc.libvlc_new.restype = c.c_void_p
+              vlc.libvlc_release.argtypes = [c.c_void_p]
+              vlc.libvlc_release.restype = None
+              args = (c.c_char_p * 2)(b"--avcodec-hw=any", b"--no-plugins-cache")
+              instance = vlc.libvlc_new(len(args), args)
+              if not instance:
+                  raise SystemExit("Bundled VLC initialization failed")
+              vlc.libvlc_release(instance)
+              print("Loaded packaged Qt multimedia and Windows plugins and initialized libVLC")
+          '@ | & $python -
+          if ($LASTEXITCODE) { throw "Windows runtime check failed" }
+
+      - name: Upload Windows portable ZIP
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SpyderPlayer-Windows-x64
+          path: dist/SpyderPlayer/
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Compile and check Linux executable
         if: runner.os == 'Linux'
         shell: bash
