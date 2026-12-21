@@ -4,6 +4,8 @@
 #include <QFont>
 #include <QEvent>
 #include <QKeyEvent>
+#include <QMessageBox>
+#include <exception>
 
 // Constructor
 SpyderPlayerApp::SpyderPlayerApp(QWidget *parent, AppData *appData): QWidget(parent), appData_(appData)
@@ -346,14 +348,46 @@ void SpyderPlayerApp::InitPlayer()
     }*/
     else if (appData_->PlayerType_ == ENUM_PLAYER_TYPE::VLC)
     {
-        
-        player_ = new VLCPlayer(&ui_, this);
-        overlay_->Show();
-        overlay_->videoPanel_->show();     
-        player_->InitPlayer(overlay_->videoWidget_);
-        overlay_->ShowBlankOverlay();
-        QTimer::singleShot(200, this, [this]() { overlay_->Resize(); });
-        playerName = "VLC Player";
+        try
+        {
+            player_ = new VLCPlayer(&ui_, this);
+
+            overlay_->Show();
+            overlay_->videoPanel_->show();
+
+            player_->InitPlayer(overlay_->videoWidget_);
+
+            overlay_->ShowBlankOverlay();
+
+            QTimer::singleShot(200, this, [this]()
+            {
+                overlay_->Resize();
+            });
+
+            playerName = "VLC Player";
+        }
+        catch (const std::exception& e)
+        {
+            PRINT << "VLC Initialization Error: " << e.what();
+
+            delete player_;
+            player_ = nullptr;
+
+            setEnabled(false);
+
+            QMessageBox::critical(
+                this,
+                "VLC Initialization Error",
+                QString("Unable to initialize the VLC playback engine.\n\n"
+                        "%1\n\n"
+                        "Please verify your VLC installation, plugins "
+                        "and playback arguments.")
+                    .arg(QString::fromUtf8(e.what()))
+            );
+
+            close();
+            return;
+        }
     }
 
     if(player_ != nullptr)

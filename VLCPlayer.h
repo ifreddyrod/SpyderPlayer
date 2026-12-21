@@ -68,11 +68,11 @@ private:
 
     SpyderPlayerApp* app_;
     Ui::PlayerMainWindow* mainWindow_ = nullptr;
-    QWidget* videoPanel_;
+    QWidget* videoPanel_ = nullptr;
     libvlc_instance_t* vlcInstance_ = nullptr;
     libvlc_media_player_t* mediaPlayer_ = nullptr;
     libvlc_media_t* media_ = nullptr;
-    libvlc_event_manager_t* eventManager_;
+    libvlc_event_manager_t* eventManager_ = nullptr;
     ENUM_PLAYER_STATE previousState_;
     QString hwAccelType_ = "avcodec-hw=any";
 
