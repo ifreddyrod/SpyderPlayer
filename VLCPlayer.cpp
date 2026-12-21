@@ -134,61 +134,40 @@ std::vector<const char*> VLCPlayer::GetInitArgs(const QString& VCLSetupParams)
 
 void VLCPlayer::SetupPlayer()
 {
-    try {
-        //const char* const vlc_args[] =
-        /*{
-            "--verbose=2",  
-            //"--no-xlib",    // Disable Xlib for better compatibility
-            "--network-caching=3000",  
-            "--file-caching=1500",
-            "--live-caching=1500",
-            "--drop-late-frames",
-            "--skip-frames",
-            "--sout-keep",
-            "--clock-jitter=1000",
-        };
-        //vlcInstance_ = libvlc_new(sizeof(vlc_args) / sizeof(vlc_args[0]), vlc_args);
-        */
+    auto vlc_args = GetInitArgs(app_->GetAppData()->VLCSetupArgs_);
 
-        auto vlc_args = GetInitArgs(app_->GetAppData()->VLCSetupArgs_);
+    PRINT << "VLC Setup Arguments: ";
+    for (auto arg : vlc_args)
+        PRINT << arg;
 
-        PRINT << "VLC Setup Arguments: ";
-        for(auto arg : vlc_args)
-            PRINT << arg;
+    vlcInstance_ = libvlc_new(vlc_args.size(), vlc_args.data());
 
-        vlcInstance_ = libvlc_new(vlc_args.size(), vlc_args.data());
+    if (!vlcInstance_)
+        throw std::runtime_error("Failed to create VLC instance");
 
-        if(vlcInstance_ && G_LogToFile)
-            libvlc_log_set(vlcInstance_, VLCLogCallback, this);
+    if (G_LogToFile)
+        libvlc_log_set(vlcInstance_, VLCLogCallback, this);
 
-        if (!vlcInstance_) 
-        {
-            throw std::runtime_error("Failed to create VLC instance");
-        }
+    mediaPlayer_ = libvlc_media_player_new(vlcInstance_);
 
-        mediaPlayer_ = libvlc_media_player_new(vlcInstance_);
-        if (!mediaPlayer_) 
-        {
-            throw std::runtime_error("Failed to create VLC media player");
-        }
-        videoPanel_->show();
+    if (!mediaPlayer_)
+        throw std::runtime_error("Failed to create VLC media player");
+
+    videoPanel_->show();
 
 #if defined(Q_OS_WIN)
-        libvlc_media_player_set_hwnd(mediaPlayer_, reinterpret_cast<void*>(videoPanel_->winId()));
+    libvlc_media_player_set_hwnd(
+        mediaPlayer_, reinterpret_cast<void*>(videoPanel_->winId()));
 #elif defined(Q_OS_MAC)
-        libvlc_media_player_set_nsobject(mediaPlayer_, reinterpret_cast<void*>(videoPanel_->winId()));
+    libvlc_media_player_set_nsobject(
+        mediaPlayer_, reinterpret_cast<void*>(videoPanel_->winId()));
 #elif defined(Q_OS_LINUX)
-        libvlc_media_player_set_xwindow(mediaPlayer_, static_cast<uint32_t>(videoPanel_->winId()));
+    libvlc_media_player_set_xwindow(
+        mediaPlayer_, static_cast<uint32_t>(videoPanel_->winId()));
 #endif
 
-        AttachEvents();
-        MAX_STALL_RETRIES = app_->GetMaxRetryCount();
-    } 
-    catch (const std::exception& e) 
-    {
-        PRINT << e.what();
-        ErrorOccured(std::string(e.what()));
-    }
+    AttachEvents();
+    MAX_STALL_RETRIES = app_->GetMaxRetryCount();
 }
 
 // libVLC log callback
