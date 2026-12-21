@@ -40,7 +40,7 @@ SOURCES += \
     Global.cpp \
     HotKeyEditorScreen.cpp \
     ListEditorScreen.cpp \
-    M3UPaser.cpp \
+    M3UParser.cpp \
     OpenMediaScreen.cpp \
     PlaylistManager.cpp \
     QtPlayer.cpp \
