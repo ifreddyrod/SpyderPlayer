@@ -8,23 +8,69 @@ CONFIG += c++17 sdk_no_version_check
 
 ICON += assets/icons/spider_dark_icon.icns
 
-# macOS specific settings
-macx {
-    INCLUDEPATH += /Applications/VLC.app/Contents/MacOS/include
-    LIBS += -L/Applications/VLC.app/Contents/MacOS/lib -lvlc 
-    QMAKE_RPATHDIR += /Applications/VLC.app/Contents/MacOS/lib
+#---------------------------------------
+# VLC Configuration
+#---------------------------------------
+
+macx|win32 {
+    VLC_ROOT = "$$(VLC_ROOT)"
+
+    isEmpty(VLC_ROOT) {
+        error("VLC_ROOT environment variable is not set.")
+    }
+
+    VLC_ROOT = $$clean_path($$VLC_ROOT)
+
+    message("VLC Root: $$VLC_ROOT")
 }
 
-# Linux specific settings
+#---------------------------------------
+# macOS
+#---------------------------------------
+macx {
+    VLC_INCLUDE = "$$VLC_ROOT/include"
+    VLC_LIB = "$$VLC_ROOT/lib"
+
+    !exists("$$VLC_INCLUDE/vlc/vlc.h") {
+        error("VLC headers not found in $$VLC_INCLUDE")
+    }
+
+    !exists("$$VLC_LIB/libvlc.dylib") {
+        error("VLC library not found in $$VLC_LIB")
+    }
+
+    INCLUDEPATH += "$$VLC_INCLUDE"
+    LIBS += "-L$$VLC_LIB" -lvlc
+
+    QMAKE_RPATHDIR += "$$VLC_LIB"
+}
+
+#---------------------------------------
+# Linux
+#---------------------------------------
 unix:!macx {
     CONFIG += link_pkgconfig
     PKGCONFIG += libvlc
 }
 
-# Windows specific settings
+#---------------------------------------
+# Windows (MSVC)
+#---------------------------------------
 win32 {
-    INCLUDEPATH += C:/Program Files/VideoLAN/VLC/sdk/include/   
-    LIBS += -LC:/Program Files/VideoLAN/VLC/sdk/lib -llibvlc -llibvlccore
+    VLC_INCLUDE = "$$VLC_ROOT/sdk/include"
+    VLC_LIB = "$$VLC_ROOT/sdk/lib"
+
+    !exists("$$VLC_INCLUDE/vlc/vlc.h") {
+        error("VLC headers not found in $$VLC_INCLUDE")
+    }
+
+    !exists("$$VLC_LIB/libvlc.lib") {
+        error("VLC import library not found in $$VLC_LIB")
+    }
+
+    INCLUDEPATH += "$$VLC_INCLUDE"
+
+    LIBS += "$$VLC_LIB/libvlc.lib"
 }
 
 # You can make your code fail to compile if it uses deprecated APIs.
