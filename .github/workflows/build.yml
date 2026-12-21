@@ -84,7 +84,7 @@ jobs:
             file="vlc-$VLC_VERSION-$VLC_ARCH.dmg"
             platform=macosx
           else
-            file="vlc-$VLC_VERSION-win64.zip"
+            file="vlc-$VLC_VERSION-win64.7z"
             platform=win64
           fi
           url="https://download.videolan.org/pub/videolan/vlc/$VLC_VERSION/$platform/$file"
@@ -131,8 +131,9 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $archive = "$env:RUNNER_TEMP/vlc-$env:VLC_VERSION-win64.zip"
-          Expand-Archive -LiteralPath $archive -DestinationPath "$env:RUNNER_TEMP/vlc-sdk"
+          $archive = "$env:RUNNER_TEMP/vlc-$env:VLC_VERSION-win64.7z"
+          & 7z.exe x $archive "-o$env:RUNNER_TEMP/vlc-sdk" -y
+          if ($LASTEXITCODE -ne 0) { throw "VLC SDK extraction failed" }
           $env:VLC_ROOT = "$env:RUNNER_TEMP/vlc-sdk/vlc-$env:VLC_VERSION".Replace('\', '/')
           $dll = "$env:VLC_ROOT/libvlc.dll"
           $lib = "$env:VLC_ROOT/sdk/lib/libvlc.lib"
