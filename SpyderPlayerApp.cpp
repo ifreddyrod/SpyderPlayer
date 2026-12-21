@@ -238,16 +238,18 @@ SpyderPlayerApp::~SpyderPlayerApp()
     delete inactivityTimer_;
     delete playbackStatusTimer_;
     delete stalledVideoTimer_;
-    delete appData_;
     delete player_;
     delete overlay_;
+    delete appData_;
 }
 
 void SpyderPlayerApp::closeEvent(QCloseEvent *event) 
 {
     PRINT << "SpyderPlayerApp closeEvent received";
     overlay_->hide();
-    player_->Stop(); // Ensure VLC playback is stopped
+    if (player_)
+        player_->Stop();
+
     // Save Window Size
     appData_->WindowWidth_ = width();
     appData_->WindowHeight_ = height();

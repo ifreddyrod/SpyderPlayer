@@ -41,12 +41,38 @@ QtPlayer::QtPlayer(Ui::PlayerMainWindow* mainWindow, QWidget* parent)
 
 QtPlayer::~QtPlayer()
 {
-    player_->stop();
-    delete videoPanel_;
-    delete player_;
+    stopAll_ = true;
+    inRecovery_ = false;
+
+    // Stop all timers.
+    if (watchdogTimer_)
+        watchdogTimer_->stop();
+
+    if (timeoutTimer_)
+        timeoutTimer_->stop();
+
+    if (stalledVideoTimer_)
+        stalledVideoTimer_->stop();
+
+    // Shut down the media player.
+    if (player_)
+    {
+        disconnect(player_, nullptr, this, nullptr);
+
+        player_->stop();
+        player_->setSource(QUrl());
+        player_->setVideoOutput(nullptr);
+        player_->setAudioOutput(nullptr);
+
+        delete player_;
+        player_ = nullptr;
+    }
+
     delete audioOutput_;
-    delete watchdogTimer_;
-    delete timeoutTimer_;
+    audioOutput_ = nullptr;
+
+    // VideoOverlay owns the video panel.
+    videoPanel_ = nullptr;
 }
 
 void QtPlayer::InitPlayer(void *args)
@@ -580,8 +606,11 @@ void QtPlayer::MediaStatusChanged(QMediaPlayer::MediaStatus mediaState)
             }
 
             PRINT << "Highest resolution index: " << highest_resolution_index;
-            if (highest_resolution_index != -1 && currentState_ == ENUM_PLAYER_STATE::PLAYING)
+            if (highest_resolution_index != -1 /*&& currentState_ == ENUM_PLAYER_STATE::PLAYING*/)
+            {
+                PRINT << "Setting Resolution to " << highest_resolution_index;
                 player_->setActiveVideoTrack(highest_resolution_index);
+            }
             
             if (duration_ > 0 && stallPosition_ > 0)
             {

@@ -81,7 +81,7 @@ private:
 
     SpyderPlayerApp* app_;
     Ui::PlayerMainWindow* mainWindow_;
-    QVideoWidget* videoPanel_;
+    QVideoWidget* videoPanel_ = nullptr;
     QMediaPlayer* player_ = nullptr;
     QAudioOutput* audioOutput_ = nullptr;
     bool isMuted_ = false;
@@ -89,8 +89,8 @@ private:
     QList<QPair<int, QString>> subtitleList_;
     int subtitleIndex_;
     //StreamBuffer *streamBuffer_ = nullptr;
-    QTimer *watchdogTimer_;
-    QTimer *timeoutTimer_;
+    QTimer *watchdogTimer_ = nullptr;
+    QTimer *timeoutTimer_ = nullptr;
     qint64 lastPosition_ = -1;
     QMediaPlayer::MediaStatus mediaState_;
     int retryCount_ = 0;
@@ -100,7 +100,7 @@ private:
     int MAX_STALL_RETRIES = 5;
     bool inRecovery_ = false;
     QString playerStatus_;
-    QTimer *stalledVideoTimer_;
+    QTimer *stalledVideoTimer_ = nullptr;
     bool isPositionSeeking_ = false;
     qint64 stallPosition_ = -1;
     bool stopAll_ = false;
