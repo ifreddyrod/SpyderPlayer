@@ -2,7 +2,7 @@ name: SpyderPlayer build
 
 'on':
   push:
-    branches: [cleanup/project-structure, main]
+    branches: [cleanup/project-structure, feature/deployment, main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -125,6 +125,40 @@ jobs:
           exe="SpyderPlayer.app/Contents/MacOS/SpyderPlayer"
           file "$exe"
           test "$(lipo -archs "$exe")" = "$CPU"
+
+          bash ../scripts/package-macos.sh
+
+      - name: Check bundled libVLC after unmounting the SDK
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset DYLD_LIBRARY_PATH DYLD_FRAMEWORK_PATH QT_PLUGIN_PATH
+          export VLC_PLUGIN_PATH="$PWD/build/dmg-root/SpyderPlayer.app/Contents/Frameworks/vlc/plugins"
+          python3 - <<'PY'
+          import ctypes as c, os, pathlib
+          root = pathlib.Path(os.environ["VLC_PLUGIN_PATH"]).parent
+          vlc = c.CDLL(str(root / "lib/libvlc.dylib"))
+          vlc.libvlc_new.argtypes = [c.c_int, c.POINTER(c.c_char_p)]
+          vlc.libvlc_new.restype = c.c_void_p
+          vlc.libvlc_release.argtypes = [c.c_void_p]
+          vlc.libvlc_release.restype = None
+          args = (c.c_char_p * 2)(b"--avcodec-hw=any", b"--no-plugins-cache")
+          instance = vlc.libvlc_new(len(args), args)
+          if not instance:
+              raise SystemExit("Bundled VLC initialization failed")
+          vlc.libvlc_release(instance)
+          PY
+
+      - name: Upload macOS test disk image
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SpyderPlayer-macOS-${{ matrix.cpu }}
+          path: build/SpyderPlayer-${{ matrix.cpu }}.dmg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
       - name: Prepare VLC SDK and compile with MSVC
         if: runner.os == 'Windows'
