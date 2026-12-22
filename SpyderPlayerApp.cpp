@@ -560,9 +560,14 @@ bool SpyderPlayerApp::eventFilter(QObject *object, QEvent *event)
                 if (isPlaylistVisible_)
                     playlistManager_->SortPlaylistDescending();
             }
-            else if(keyEvent->key() == appData_->HotKeys_.stopVideo)
+            else if (keyEvent->key() == appData_->HotKeys_.stopVideo)
             {
-                player_->Stop();
+                if (!keyEvent->isAutoRepeat())
+                {
+                    // Finish dispatching the key before changing the video surface.
+                    QTimer::singleShot(0, this, &SpyderPlayerApp::StopPlayer);
+                }
+                return true;
             }
             else if(keyEvent->key() == appData_->HotKeys_.volumeMute)
             {
@@ -858,10 +863,7 @@ void SpyderPlayerApp::ShowControlPanel(bool initial)
     
     if (isFullScreen_)
     {
-        /*if (initial && platform_ == "Linux")
-            controlpanelFS_.hide();
-        else*/
-            controlpanelFS_.show();
+        QTimer::singleShot(210, this, [this]() { controlpanelFS_.show(); });
     }
     else
     {
