@@ -283,3 +283,23 @@ jobs:
           test -x ./SpyderPlayer
           file ./SpyderPlayer | grep 'ELF 64-bit.*x86-64'
 
+      - name: Package and test Linux AppImage
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends vlc-plugin-base vlc-plugin-video-output \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 \
+            libxcb-xinerama0 libxcb-xkb1 libxkbcommon-x11-0 libegl1 libpulse0 libva-x11-2 \
+            libfuse2t64 squashfs-tools desktop-file-utils xvfb xauth
+          bash scripts/package-linux.sh
+
+      - name: Upload Linux test AppImage
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SpyderPlayer-Linux-x86_64
+          path: SpyderPlayer-x86_64.AppImage
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
