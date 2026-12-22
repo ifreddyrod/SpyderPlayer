@@ -20,7 +20,7 @@ VideoOverlay::VideoOverlay(QWidget *parent, VideoPanelType panelType ) : QWidget
 
     // Create a layout for the VideoOverlay widget
     QVBoxLayout *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(1, 1, 1, 1); // No margins
+    layout->setContentsMargins(0, 0, 0, 0); // No margins
     layout->setSpacing(0); // No spacing
 
     videoPanel_ = new QVideoWidget(this);
@@ -118,9 +118,17 @@ void VideoOverlay::Restore()
 bool VideoOverlay::event(QEvent *event)
 {
     if (app_ == nullptr || !showOverlay_)
-        return false;
+        return QWidget::event(event);
 
-    //PRINT << "VideoOverlay:: Event: " << event->type();
+    switch (event->type())
+    {
+    case QEvent::Move:
+    case QEvent::Resize:
+        return QWidget::event(event);
+
+    default:
+        break;
+    }
 
     QApplication::sendEvent(app_, event);
     return true;
