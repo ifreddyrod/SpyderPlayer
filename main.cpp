@@ -1,6 +1,8 @@
+#include "SpyderVersion.h"
 #include "SpyderPlayerApp.h"
 
 #include <QApplication>
+#include <QVariant>
 #include <QStyleFactory>
 #include <QIcon>
 #include <QDir>
@@ -74,6 +76,10 @@ int main(int argc, char *argv[])
     // Create QApp Instance
     //-----------------------------
     QApplication app(argc, argv);
+    app.setApplicationVersion(QStringLiteral(APP_VERSION));
+    app.setProperty("buildNumber", APP_BUILD_NUMBER);
+    app.setProperty("gitHash", QStringLiteral(APP_GIT_HASH));
+    app.setProperty("gitBranch", QStringLiteral(APP_GIT_BRANCH));
     app.setStyle(QStyleFactory::create("Fusion"));
     app.setWindowIcon(QIcon(":/icons/icons/spider_dark_icon.icns"));
 

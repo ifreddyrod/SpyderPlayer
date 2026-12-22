@@ -1,4 +1,5 @@
 TARGET = SpyderPlayer
+include(version.pri)
 
 QT       += core gui multimedia multimediawidgets network
 

@@ -12,7 +12,7 @@ SpyderPlayerApp::SpyderPlayerApp(QWidget *parent, AppData *appData): QWidget(par
 {
     setAttribute(Qt::WA_DeleteOnClose);
     
-    version_ =  APP_VERSION;
+    version_ = QCoreApplication::applicationVersion();
     //const string appdataFilename = "appdata.json";
 
     mousePressPos_ =  QPoint();

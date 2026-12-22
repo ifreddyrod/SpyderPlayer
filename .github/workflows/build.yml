@@ -48,6 +48,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Install Linux development packages
         if: runner.os == 'Linux'
@@ -71,6 +72,11 @@ jobs:
           # Qt 6.12 uses a compiler-specific Windows repository. Override aqt only there.
           aqtsource: ${{ runner.os == 'Windows' && 'git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4' || '' }}
           aqtversion: '==3.3.0'
+
+      - name: Check incremental versions and merge numbering
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash scripts/test-version.sh
 
       - name: Download VLC SDK and verify VideoLAN checksum
         if: runner.os != 'Linux'
@@ -150,15 +156,6 @@ jobs:
           vlc.libvlc_release(instance)
           PY
 
-      - name: Upload macOS test disk image
-        if: runner.os == 'macOS'
-        uses: actions/upload-artifact@v4
-        with:
-          name: SpyderPlayer-macOS-${{ matrix.cpu }}
-          path: build/SpyderPlayer-${{ matrix.cpu }}.dmg
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
 
       - name: Prepare VLC SDK and compile with MSVC
         if: runner.os == 'Windows'
@@ -261,14 +258,6 @@ jobs:
           '@ | & $python -
           if ($LASTEXITCODE) { throw "Windows runtime check failed" }
 
-      - name: Upload Windows portable ZIP
-        if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v4
-        with:
-          name: SpyderPlayer-Windows-x64
-          path: dist/SpyderPlayer/
-          if-no-files-found: error
-          retention-days: 14
 
       - name: Compile and check Linux executable
         if: runner.os == 'Linux'
@@ -294,11 +283,45 @@ jobs:
             libfuse2t64 squashfs-tools desktop-file-utils xvfb xauth
           bash scripts/package-linux.sh
 
+      - name: Identify build from generated header
+        shell: bash
+        run: |
+          set -euo pipefail
+          header=build/SpyderVersion.h
+          tr -d '\r' < "$header" > build/version.txt
+          header=build/version.txt
+          cat "$header"
+          revision=$(git rev-parse --short=10 HEAD)
+          grep -Fx "#define APP_GIT_HASH \"$revision\"" "$header"
+          grep -Fx "#define APP_BUILD_NUMBER $(git rev-list --count HEAD)" "$header"
+          version=$(awk '$2 == "APP_VERSION" {print $3}' "$header" | tr -d '"\r')
+          test -n "$version"
+          echo "SPYDER_BUILD=$version-g$revision" >> "$GITHUB_ENV"
+
+      - name: Upload macOS test disk image
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SpyderPlayer-${{ env.SPYDER_BUILD }}-macOS-${{ matrix.cpu }}
+          path: build/SpyderPlayer-${{ matrix.cpu }}.dmg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: Upload Windows portable ZIP
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SpyderPlayer-${{ env.SPYDER_BUILD }}-Windows-x64
+          path: dist/SpyderPlayer/
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload Linux test AppImage
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: SpyderPlayer-Linux-x86_64
+          name: SpyderPlayer-${{ env.SPYDER_BUILD }}-Linux-x86_64
           path: SpyderPlayer-x86_64.AppImage
           if-no-files-found: error
           retention-days: 14

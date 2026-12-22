@@ -11,6 +11,7 @@
 # Qt / qmake generated files
 #---------------------------------------
 .qmake.stash
+/SpyderVersion.h
 .qmake.cache
 Makefile
 Makefile.Debug
