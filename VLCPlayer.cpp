@@ -246,12 +246,12 @@ void VLCPlayer::HandleVLCEvent(const libvlc_event_t* event, void* data)
         //self->playerStatus_ = "Buffering: " + QString::number(event->u.media_player_buffering.new_cache) + "%";
         break;
     case libvlc_MediaPlayerLengthChanged:
-        self->duration_ = libvlc_media_player_get_length(self->mediaPlayer_);
+        self->duration_ = event->u.media_player_length_changed.new_length;
         self->UpdateDuration(self->duration_);
         //self->currentState_ = ENUM_PLAYER_STATE::PLAYING;
         break;
     case libvlc_MediaPlayerTimeChanged:
-        self->position_ = libvlc_media_player_get_time(self->mediaPlayer_);
+        self->position_ = event->u.media_player_time_changed.new_time;
         self->currentState_ = ENUM_PLAYER_STATE::PLAYING;
         break;
     default:
@@ -584,8 +584,13 @@ void VLCPlayer::StopPlayback()
     stalledVideoTimer_->stop();
     try
     {
-        if (libvlc_media_player_is_playing(mediaPlayer_)) 
+        PRINT << "VLC stop: checking playback";
+        if (libvlc_media_player_is_playing(mediaPlayer_))
+        {
+            PRINT << "VLC stop: entering libvlc_media_player_stop";
             libvlc_media_player_stop(mediaPlayer_);
+            PRINT << "VLC stop: libvlc_media_player_stop returned";
+        }
     }
     catch (const std::exception& e)
     {
@@ -596,15 +601,17 @@ void VLCPlayer::StopPlayback()
 
 void VLCPlayer::Stop()
 {
+    stopAll_ = true;
+    updateTimer_->stop();
     StopPlayback();
     inRecovery_ = false;
-    stopAll_ = true;
     isPlaying_ = false;
     isPaused_ = false;
     stallPosition_ = position_ = 0;
-    updateTimer_->stop();
     currentState_ = ENUM_PLAYER_STATE::STOPPED;
+    PRINT << "VLC stop: notifying UI";
     UpdatePlayerState(currentState_);
+    PRINT << "VLC stop: UI notification returned";
 }
 
 void VLCPlayer::SetPosition(qint64 position)

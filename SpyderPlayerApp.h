@@ -54,6 +54,10 @@ private:
     AppData *appData_;
     VideoPlayer* player_ = nullptr;
     QTimer *inactivityTimer_;
+#ifdef Q_OS_WIN
+    QTimer videoMouseTimer_;
+    QPoint lastVideoMousePos_;
+#endif
     QTimer *stalledVideoTimer_;
     QTimer *playbackStatusTimer_;
     QMenu  *subtitlesMenu_;
