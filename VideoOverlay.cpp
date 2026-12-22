@@ -24,12 +24,15 @@ VideoOverlay::VideoOverlay(QWidget *parent, VideoPanelType panelType ) : QWidget
     layout->setSpacing(0); // No spacing
 
     videoPanel_ = new QVideoWidget(this);
+    videoPanel_->setMouseTracking(true);
     videoPanel_->setStyleSheet("background-color: black; border: none; padding: 4px;"); 
 
     videoWidget_ = new QWidget(this);
+    videoWidget_->setMouseTracking(true);
     videoWidget_->setStyleSheet("background-color: black; border: none; padding: 4px;");
 
     blankOverlay_ = new QLabel(this);
+    blankOverlay_->setMouseTracking(true);
     blankOverlay_->setStyleSheet("background-color: black; border: none; padding: 4px;");
     blankOverlay_->setPixmap(QPixmap(":/icons/icons/BlankScreenLogo.png"));
     //blankOverlay_->setPixmap(QPixmap(":/icons/icons/BlankScreen.png"));
@@ -69,12 +72,16 @@ VideoOverlay::~VideoOverlay()
     delete overlayStack_;
 }
 
-void VideoOverlay::SetAppObject(QObject *app) 
-{ 
-    app_ = app; 
+void VideoOverlay::SetAppObject(QObject *app)
+{
+    app_ = app;
 
-    titleBar_->installEventFilter((SpyderPlayerApp *)app_);  
-} 
+    titleBar_->installEventFilter(app_);
+    blankOverlay_->installEventFilter(app_);
+    videoPanel_->installEventFilter(app_);
+    videoWidget_->installEventFilter(app_);
+}
+
 void VideoOverlay::Show()
 {
     if (showOverlay_)
@@ -161,30 +168,22 @@ void VideoOverlay::Resize(bool forceFullscreen)
 
     int panelWidth = spyderPlayerApp->GetVideoPanelWidth();
     int panelHeight = spyderPlayerApp->GetVideoPanelHeight();
-    int new_x =  panel->x()+2;
-    int new_y =  panel->y()+2;
+    // Keep the video flush during playlist changes and mouse releases.
 
-    //PRINT << "Coordinates: " << new_x << ", " << new_y;
-    //PRINT << "Width: " << panelWidth << ", Height: " << panelHeight;
+    bool flush = forceFullscreen;
+#ifdef Q_OS_WIN
+    flush = flush || spyderPlayerApp->isFullScreen();
+#endif
+    const int inset = flush ? 0 : 2;
+    setFixedSize(panelWidth - 2 * inset, panelHeight - 2 * inset);
 
-    setFixedSize(panelWidth-4, panelHeight-4);  
-
-    if (panelType_ == VideoPanelType::QVideoPanel && forceFullscreen)
-    { 
-        videoPanel_->showFullScreen();
-        setFixedSize(panelWidth, panelHeight); 
-        new_x -= 2; 
-        new_y -= 2;
-    }
-    else if (panelType_ == VideoPanelType::QWidget && forceFullscreen) 
+    if (forceFullscreen)
     {
-        videoWidget_->showFullScreen();
-        setFixedSize(panelWidth, panelHeight);  
-        new_x -= 2; 
-        new_y -= 2;
+        if (panelType_ == VideoPanelType::QVideoPanel)
+            videoPanel_->showFullScreen();
+        else if (panelType_ == VideoPanelType::QWidget)
+            videoWidget_->showFullScreen();
     }
-    //else
-        //setFixedSize(panelWidth-2, panelHeight-2);  
 
     if(overlayStack_->currentIndex() == 0)
     {
@@ -192,9 +191,13 @@ void VideoOverlay::Resize(bool forceFullscreen)
         videoWidget_->hide();
     }
 
-    titleBar_->setFixedWidth(panelWidth-4); 
-
-    QPoint global_pos = panel->mapToGlobal(QPoint(new_x, new_y));
+#ifdef Q_OS_WIN
+    titleBar_->setFixedWidth(width());
+    const QPoint global_pos = panel->mapToGlobal(QPoint(inset, inset));
+#else
+    titleBar_->setFixedWidth(panelWidth - 4);
+    const QPoint global_pos = panel->mapToGlobal(panel->pos() + QPoint(inset, inset));
+#endif
     move(global_pos);
 
     titleBar_->move(global_pos);
@@ -268,7 +271,7 @@ QVideoWidget* VideoOverlay::NewVideoPanel()
 
     // Forward mouse tracking/event filter to new panel if applicable
     videoPanel_->setMouseTracking(true);
-    videoPanel_->installEventFilter(this);
+    videoPanel_->installEventFilter(app_);
     videoPanel_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
     // Restore current index if it was the video panel
