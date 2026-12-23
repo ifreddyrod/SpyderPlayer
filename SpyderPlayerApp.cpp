@@ -863,7 +863,7 @@ void SpyderPlayerApp::ShowControlPanel(bool initial)
     
     if (isFullScreen_)
     {
-        QTimer::singleShot(210, this, [this]() { controlpanelFS_.show(); });
+        controlpanelFS_.show();
     }
     else
     {
