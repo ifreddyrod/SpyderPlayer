@@ -55,7 +55,7 @@ unix:!macx {
 }
 
 #---------------------------------------
-# Windows (MSVC)
+# Windows (MSVC and MinGW)
 #---------------------------------------
 win32 {
     VLC_INCLUDE = "$$VLC_ROOT/sdk/include"
@@ -65,13 +65,25 @@ win32 {
         error("VLC headers not found in $$VLC_INCLUDE")
     }
 
-    !exists("$$VLC_LIB/libvlc.lib") {
-        error("VLC import library not found in $$VLC_LIB")
-    }
-
     INCLUDEPATH += "$$VLC_INCLUDE"
 
-    LIBS += "$$VLC_LIB/libvlc.lib"
+    win32-g++ {
+        exists("$$VLC_LIB/libvlc.dll.a") {
+            LIBS += "$$VLC_LIB/libvlc.dll.a"
+        } else:exists("$$VLC_LIB/libvlc.a") {
+            LIBS += "$$VLC_LIB/libvlc.a"
+        } else:exists("$$VLC_ROOT/libvlc.dll") {
+            # MinGW's GNU linker also supports linking directly to the DLL.
+            LIBS += "$$VLC_ROOT/libvlc.dll"
+        } else {
+            error("MinGW could not find a VLC import library or libvlc.dll under $$VLC_ROOT")
+        }
+    } else {
+        !exists("$$VLC_LIB/libvlc.lib") {
+            error("VLC import library not found in $$VLC_LIB")
+        }
+        LIBS += "$$VLC_LIB/libvlc.lib"
+    }
 }
 
 # You can make your code fail to compile if it uses deprecated APIs.
