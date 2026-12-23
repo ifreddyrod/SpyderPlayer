@@ -564,6 +564,25 @@ bool SpyderPlayerApp::eventFilter(QObject *object, QEvent *event)
             {
                 if (!keyEvent->isAutoRepeat())
                 {
+#ifdef Q_OS_WIN
+                    if (isFullScreen_ && appData_->PlayerType_ == ENUM_PLAYER_TYPE::VLC)
+                    {
+                        // UserActivityDetected already showed and raised the tool window.
+                        controlpanelFS_.activateWindow();
+                        controlpanelFS_.ui_.Stop_button->setFocus(Qt::ShortcutFocusReason);
+                        QTimer::singleShot(0, this, [this]() {
+                            auto *button = controlpanelFS_.ui_.Stop_button;
+                            PRINT << "VLC shortcut: Stop button focused" << button->hasFocus()
+                                  << "pointer over panel"
+                                  << controlpanelFS_.rect().contains(
+                                         controlpanelFS_.mapFromGlobal(QCursor::pos()));
+                            StopPlayer();
+                            if (button->hasFocus())
+                                button->clearFocus();
+                        });
+                        return true;
+                    }
+#endif
                     // Finish dispatching the key before changing the video surface.
                     QTimer::singleShot(0, this, &SpyderPlayerApp::StopPlayer);
                 }
