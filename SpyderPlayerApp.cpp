@@ -567,19 +567,7 @@ bool SpyderPlayerApp::eventFilter(QObject *object, QEvent *event)
 #ifdef Q_OS_WIN
                     if (isFullScreen_ && appData_->PlayerType_ == ENUM_PLAYER_TYPE::VLC)
                     {
-                        // UserActivityDetected already showed and raised the tool window.
-                        controlpanelFS_.activateWindow();
-                        controlpanelFS_.ui_.Stop_button->setFocus(Qt::ShortcutFocusReason);
-                        QTimer::singleShot(0, this, [this]() {
-                            auto *button = controlpanelFS_.ui_.Stop_button;
-                            PRINT << "VLC shortcut: Stop button focused" << button->hasFocus()
-                                  << "pointer over panel"
-                                  << controlpanelFS_.rect().contains(
-                                         controlpanelFS_.mapFromGlobal(QCursor::pos()));
-                            StopPlayer();
-                            if (button->hasFocus())
-                                button->clearFocus();
-                        });
+                        StopPlayer(); // RunPlaybackAction queues this after focus moves.
                         return true;
                     }
 #endif
@@ -1228,6 +1216,35 @@ void SpyderPlayerApp::ShowSettings()
 //*****************************************************************************************
 // Playback Controls
 //*****************************************************************************************
+void SpyderPlayerApp::RunPlaybackAction(const char *name, std::function<void()> action)
+{
+#ifdef Q_OS_WIN
+    if (isFullScreen_ && appData_->PlayerType_ == ENUM_PLAYER_TYPE::VLC)
+    {
+        // Use the same focus target even when the seek buttons are disabled.
+        if (!controlpanelFS_.isVisible())
+            ShowControlPanel();
+        controlpanelFS_.raise();
+        controlpanelFS_.activateWindow();
+        controlpanelFS_.ui_.Stop_button->setFocus(Qt::ShortcutFocusReason);
+        QTimer::singleShot(0, this, [this, name, action]() {
+            auto *button = controlpanelFS_.ui_.Stop_button;
+            PRINT << "VLC fullscreen:" << name << "Stop button focused" << button->hasFocus()
+                  << "pointer over panel"
+                  << controlpanelFS_.rect().contains(controlpanelFS_.mapFromGlobal(QCursor::pos()));
+            action();
+            PRINT << "VLC fullscreen:" << name << "returned";
+            if (button->hasFocus())
+                button->clearFocus();
+        });
+        return;
+    }
+#else
+    Q_UNUSED(name);
+#endif
+    action();
+}
+
 void SpyderPlayerApp::PlaySelectedChannel(string channelName, string source)
 {
     if (channelName.empty() || source.empty())
@@ -1236,6 +1253,14 @@ void SpyderPlayerApp::PlaySelectedChannel(string channelName, string source)
         return;
     }
 
+    // Keep shutdown and starting the next stream in the same queued operation.
+    RunPlaybackAction("change channel", [this, channelName, source]() {
+        StartSelectedChannel(channelName, source);
+    });
+}
+
+void SpyderPlayerApp::StartSelectedChannel(string channelName, string source)
+{
     PRINT << "PlaySelectedChannel: " << channelName;
     PRINT << "Source: " << source;
 
@@ -1297,6 +1322,11 @@ void SpyderPlayerApp::PlayPausePlayer()
 
 void SpyderPlayerApp::StopPlayer()
 {
+    RunPlaybackAction("stop", [this]() { StopPlayerNow(); });
+}
+
+void SpyderPlayerApp::StopPlayerNow()
+{
     //stalledVideoTimer_->stop();
     playbackStatusTimer_->stop();
     player_->Stop();
@@ -1324,13 +1354,17 @@ void SpyderPlayerApp::StopPlayer()
 void SpyderPlayerApp::SeekForward()
 {
     if (videoDuration_ > 0)
-        player_->SkipPosition(player_->GetPosition() + 10000);
+        RunPlaybackAction("seek forward", [this]() {
+            player_->SkipPosition(player_->GetPosition() + 10000);
+        });
 }
 
 void SpyderPlayerApp::SeekBackward()
 {
     if (videoDuration_ > 0)
-        player_->SkipPosition(player_->GetPosition() - 10000);
+        RunPlaybackAction("seek backward", [this]() {
+            player_->SkipPosition(player_->GetPosition() - 10000);
+        });
 }
 
 void SpyderPlayerApp::PlayNextChannel()

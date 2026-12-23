@@ -1,6 +1,7 @@
 #ifndef SPYDERPLAYERAPP_H
 #define SPYDERPLAYERAPP_H
 
+#include <functional>
 #include <QWidget>
 #include <memory> 
 #include <QTimer>
@@ -113,6 +114,9 @@ private:
     void ShowSettings();
 
     // Player Functions
+    void RunPlaybackAction(const char *name, std::function<void()> action);
+    void StartSelectedChannel(string channelName, string source);
+    void StopPlayerNow();
     void InitPlayer();
     void PlaySelectedChannel(string channelName, string source);
     void PlayPausePlayer();
