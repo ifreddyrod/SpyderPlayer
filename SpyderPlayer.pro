@@ -58,6 +58,7 @@ unix:!macx {
 # Windows (MSVC and MinGW)
 #---------------------------------------
 win32 {
+    LIBS += -luser32
     VLC_INCLUDE = "$$VLC_ROOT/sdk/include"
     VLC_LIB = "$$VLC_ROOT/sdk/lib"
 
