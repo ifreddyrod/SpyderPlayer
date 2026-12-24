@@ -37,9 +37,9 @@ jobs:
             cpu: arm64
             vlc_arch: arm64
             qt_arch: clang_64
-          - target: Windows x64 MSVC
+          - target: Windows x64 MinGW
             runner: windows-2025
-            qt_arch: win64_msvc2022_64
+            qt_arch: win64_mingw
           - target: Linux x64 GCC
             runner: ubuntu-24.04
             qt_arch: linux_gcc_64
@@ -57,18 +57,13 @@ jobs:
           sudo apt-get install -y build-essential pkg-config libvlc-dev libgl1-mesa-dev libxkbcommon-dev libva2 libva-drm2
           pkg-config --modversion libvlc
 
-      - name: Configure MSVC x64
-        if: runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
-
       - name: Install Qt and Qt Multimedia
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
           arch: ${{ matrix.qt_arch }}
           modules: qtmultimedia
+          tools: ${{ runner.os == 'Windows' && 'tools_mingw1510,qt.tools.win64_mingw1510' || '' }}
           # Qt 6.12 uses a compiler-specific Windows repository. Override aqt only there.
           aqtsource: ${{ runner.os == 'Windows' && 'git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4' || '' }}
           aqtversion: '==3.3.0'
@@ -157,7 +152,7 @@ jobs:
           PY
 
 
-      - name: Prepare VLC SDK and compile with MSVC
+      - name: Prepare VLC SDK and compile with MinGW
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -166,33 +161,23 @@ jobs:
           & 7z.exe x $archive "-o$env:RUNNER_TEMP/vlc-sdk" -y
           if ($LASTEXITCODE -ne 0) { throw "VLC SDK extraction failed" }
           $env:VLC_ROOT = "$env:RUNNER_TEMP/vlc-sdk/vlc-$env:VLC_VERSION".Replace('\', '/')
-          $dll = "$env:VLC_ROOT/libvlc.dll"
-          $lib = "$env:VLC_ROOT/sdk/lib/libvlc.lib"
           if (!(Test-Path "$env:VLC_ROOT/sdk/include/vlc/vlc.h")) { throw "VLC SDK headers missing" }
-          if (!(Test-Path $lib)) {
-            # Some VLC archives ship only a GNU import library.
-            $def = "$env:RUNNER_TEMP/libvlc.def"
-            $exports = dumpbin.exe /nologo /exports $dll
-            if ($LASTEXITCODE) { throw "dumpbin failed" }
-            $symbols = @($exports | ForEach-Object {
-              if ($_ -match '^\s*\d+\s+[0-9A-F]+\s+[0-9A-F]+\s+(libvlc_\w+)') { $Matches[1] }
-            })
-            if ($symbols -notcontains 'libvlc_new') { throw "Missing libvlc_new export" }
-            @('LIBRARY libvlc.dll', 'EXPORTS') + $symbols | Set-Content -Encoding ascii $def
-            New-Item -Force -ItemType Directory "$env:VLC_ROOT/sdk/lib" | Out-Null
-            lib.exe /nologo /machine:x64 "/def:$def" "/out:$lib"
-            if ($LASTEXITCODE) { throw "MSVC import library generation failed" }
-          }
+          # Use Qt's matching compiler ahead of any MinGW on the hosted runner.
+          $bin = Join-Path $env:IQTA_TOOLS 'mingw1510_64/bin'
+          if (!(Test-Path "$bin/g++.exe")) { throw "Qt MinGW compiler missing at $bin" }
+          $env:PATH = "$bin;$env:PATH"
+          $bin >> $env:GITHUB_PATH
+          g++.exe --version
+          if ((g++.exe -dumpmachine) -ne 'x86_64-w64-mingw32') { throw "Expected x64 MinGW" }
           New-Item -ItemType Directory -Force build | Out-Null
           Set-Location build
           qmake -v
-          qmake ../SpyderPlayer.pro 'CONFIG+=release' 'CONFIG-=debug'
+          qmake -spec win32-g++ ../SpyderPlayer.pro 'CONFIG+=release' 'CONFIG-=debug'
           if ($LASTEXITCODE) { throw "qmake failed" }
-          nmake.exe /NOLOGO
-          if ($LASTEXITCODE) { throw "nmake failed" }
-          $headers = dumpbin.exe /headers release/SpyderPlayer.exe
-          if ($LASTEXITCODE -or !($headers -match '8664 machine')) { throw "Expected an x64 executable" }
-          $headers | Select-String '8664 machine'
+          mingw32-make.exe -j2
+          if ($LASTEXITCODE) { throw "MinGW build failed" }
+          $headers = objdump.exe -f release/SpyderPlayer.exe
+          if ($LASTEXITCODE -or !($headers -match 'file format pei-x86-64')) { throw "Expected an x64 executable" }
 
       - name: Package Windows x64 portable build
         if: runner.os == 'Windows'
@@ -211,18 +196,17 @@ jobs:
           foreach ($item in 'lua','locale','COPYING.txt','AUTHORS.txt','THANKS.txt') {
             if (Test-Path "$vlc/$item") { Copy-Item "$vlc/$item" $dest -Recurse }
           }
-          & windeployqt.exe --release --no-compiler-runtime "$dest/SpyderPlayer.exe"
+          & windeployqt.exe --release --compiler-runtime "$dest/SpyderPlayer.exe"
           if ($LASTEXITCODE) { throw "windeployqt failed" }
 
-          # App-local CRT for the portable ZIP, without an installer.
-          $crt = Get-ChildItem "$env:VCToolsRedistDir/x64/Microsoft.VC*.CRT" -Directory |
-            Where-Object { Test-Path "$($_.FullName)/msvcp140.dll" } |
-            Select-Object -First 1
-          if (!$crt) { throw "MSVC x64 redistributable CRT directory missing" }
-          Copy-Item "$($crt.FullName)/*.dll" $dest -Force
+          # Ensure all three runtime DLLs come from the same kit as the compiler.
+          $runtime = 'libgcc_s_seh-1.dll','libstdc++-6.dll','libwinpthread-1.dll'
+          foreach ($dll in $runtime) {
+            Copy-Item "$env:IQTA_TOOLS/mingw1510_64/bin/$dll" $dest -Force
+          }
           foreach ($file in 'SpyderPlayer.exe','Qt6Core.dll','Qt6Widgets.dll','Qt6Multimedia.dll',
                    'Qt6MultimediaWidgets.dll','platforms/qwindows.dll','multimedia/ffmpegmediaplugin.dll',
-                   'msvcp140.dll','vcruntime140.dll','libvlc.dll','libvlccore.dll',
+                   'libvlc.dll','libvlccore.dll',
                    'plugins/codec/libavcodec_plugin.dll') {
             if (!(Test-Path "$dest/$file")) { throw "Missing runtime file: $file" }
           }
