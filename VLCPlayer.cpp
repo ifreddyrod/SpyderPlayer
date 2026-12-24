@@ -323,6 +323,12 @@ void VLCPlayer::UpdatePlayerStatus()
         position_ = libvlc_media_player_get_time(mediaPlayer_);
         UpdatePosition(position_);
 
+        if (const int count = libvlc_audio_get_track_count(mediaPlayer_); count != audioTrackCount_)
+        {
+            audioTrackCount_ = count;
+            emit SIGNAL_AudioTracksChanged();
+        }
+
         subtitleCount = libvlc_video_get_spu_count(mediaPlayer_);
         if (subtitleCount != subtitleCount_)
         {
@@ -407,6 +413,7 @@ void VLCPlayer::UpdatePlayerStatus()
 
 void VLCPlayer::SetVideoSource(const std::string& videoSource)
 {
+    audioTrackCount_ = -1;
     try 
     {
         source_ = videoSource;
@@ -753,6 +760,32 @@ QString VLCPlayer::GetVideoResolution()
     }
 
     return "Unknown";
+}
+
+QList<QPair<int, QString>> VLCPlayer::GetAudioTracks() const
+{
+    QList<QPair<int, QString>> tracks;
+    auto *list = libvlc_audio_get_track_description(mediaPlayer_);
+    for (auto *track = list; track; track = track->p_next)
+    {
+        // VLC includes a Disable entry. The remaining IDs need not be sequential.
+        if (track->i_id >= 0)
+            tracks.append(qMakePair(track->i_id, QString::fromUtf8(track->psz_name).trimmed()));
+    }
+    if (list)
+        libvlc_track_description_list_release(list);
+    return tracks;
+}
+
+int VLCPlayer::GetActiveAudioTrack() const
+{
+    return libvlc_audio_get_track(mediaPlayer_);
+}
+
+void VLCPlayer::SetAudioTrack(int id)
+{
+    if (id >= 0 && libvlc_audio_set_track(mediaPlayer_, id) != 0)
+        qWarning() << "VLC could not select audio track" << id;
 }
 
 QList<QPair<int, QString>> VLCPlayer::GetSubtitleTracks()

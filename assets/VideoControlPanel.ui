@@ -630,6 +630,31 @@ background-color: rgba(255, 255, 255, 0);</string>
            </property>
           </widget>
          </item>
+         <item row="0" column="5">
+          <widget class="QPushButton" name="AudioTrack_button">
+           <property name="enabled">
+            <bool>false</bool>
+           </property>
+           <property name="minimumSize">
+            <size>
+             <width>44</width>
+             <height>25</height>
+            </size>
+           </property>
+           <property name="focusPolicy">
+            <enum>Qt::FocusPolicy::ClickFocus</enum>
+           </property>
+           <property name="toolTip">
+            <string>Select audio track</string>
+           </property>
+           <property name="styleSheet">
+            <string notr="true">QPushButton:disabled { color: rgb(128, 128, 128); }</string>
+           </property>
+           <property name="text">
+            <string>Audio</string>
+           </property>
+          </widget>
+         </item>
          <item row="0" column="6">
           <widget class="QPushButton" name="CloseCaption_button">
            <property name="sizePolicy">

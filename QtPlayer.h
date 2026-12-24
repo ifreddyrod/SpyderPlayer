@@ -54,6 +54,9 @@ public:
     void MediaStatusChanged(QMediaPlayer::MediaStatus mediaState);
     QList<QPair<int, QString>> GetSubtitleTracks() override;
     void SetSubtitleTrack(int index) override;
+    QList<QPair<int, QString>> GetAudioTracks() const override;
+    int GetActiveAudioTrack() const override;
+    void SetAudioTrack(int id) override;
     QString GetVideoResolution() override;
     QString GetPlayerStatus() override;
 

@@ -6,6 +6,7 @@
 #include <QEvent>
 #include <QKeyEvent>
 #include <QMessageBox>
+#include <algorithm>
 #include <exception>
 
 // Constructor
@@ -166,6 +167,9 @@ SpyderPlayerApp::SpyderPlayerApp(QWidget *parent, AppData *appData): QWidget(par
 
     connect(controlpanel_.ui_.CloseCaption_button, &QPushButton::clicked, this, &SpyderPlayerApp::ShowSubtitleTracks);
     connect(controlpanelFS_.ui_.CloseCaption_button, &QPushButton::clicked, this, &SpyderPlayerApp::ShowSubtitleTracks);
+
+    connect(controlpanel_.ui_.AudioTrack_button, &QPushButton::clicked, this, &SpyderPlayerApp::ShowAudioTracks);
+    connect(controlpanelFS_.ui_.AudioTrack_button, &QPushButton::clicked, this, &SpyderPlayerApp::ShowAudioTracks);
 
     //controlpanel_.ui_.Volume_slider->setValue(100);
     //controlpanelFS_.ui_.Volume_slider->setValue(100); 
@@ -418,6 +422,7 @@ void SpyderPlayerApp::InitPlayer()
     if(player_ != nullptr)
     {
         // Connect Playback Signals
+        connect(player_, &VideoPlayer::SIGNAL_AudioTracksChanged, this, &SpyderPlayerApp::RefreshAudioTracks);
         connect(player_, &VideoPlayer::SIGNAL_UpdatePosition, this, &SpyderPlayerApp::PlayerPositionChanged);
         connect(player_, &VideoPlayer::SIGNAL_ErrorOccured, this, &SpyderPlayerApp::PlayerErrorOccured);
         connect(player_, &VideoPlayer::SIGNAL_PlayerStateChanged, this, &SpyderPlayerApp::PlaybackStateChanged);
@@ -1018,6 +1023,12 @@ void SpyderPlayerApp::ShowVideoResolution()
 void SpyderPlayerApp::PlaybackStateChanged(ENUM_PLAYER_STATE state)
 {
     PRINT << "Playback State Changed: " << PlayerStateToString(state);
+    const bool canSelect = state == ENUM_PLAYER_STATE::PLAYING || state == ENUM_PLAYER_STATE::PAUSED;
+    if (canSelect != audioTracksAvailable_)
+    {
+        audioTracksAvailable_ = canSelect;
+        RefreshAudioTracks();
+    }
 
     if (state == ENUM_PLAYER_STATE::PLAYING)
     {
@@ -1103,6 +1114,50 @@ void SpyderPlayerApp::OnHSplitterResized(int pos, int index)
         ShowControlPanel();
 }
 
+void SpyderPlayerApp::RefreshAudioTracks()
+{
+    audioTracksMenu_.close();
+    const bool enabled = audioTracksAvailable_ && player_ && player_->GetAudioTracks().size() > 1;
+    controlpanel_.ui_.AudioTrack_button->setEnabled(enabled);
+    controlpanelFS_.ui_.AudioTrack_button->setEnabled(enabled);
+}
+
+void SpyderPlayerApp::ShowAudioTracks()
+{
+    if (!player_ || !audioTracksAvailable_)
+        return;
+
+    const auto tracks = player_->GetAudioTracks();
+    if (tracks.size() < 2)
+    {
+        RefreshAudioTracks();
+        return;
+    }
+
+    audioTracksMenu_.clear();
+    const int active = player_->GetActiveAudioTrack();
+    int number = 0;
+    for (const auto &track : tracks)
+    {
+        ++number;
+        QString label = track.second;
+        if (label.isEmpty())
+            label = tr("Track %1").arg(number);
+        else if (std::count_if(tracks.cbegin(), tracks.cend(), [&track](const auto &other) {
+                     return other.second == track.second;
+                 }) > 1)
+            label = tr("%1 (Track %2)").arg(label).arg(number);
+        QAction *action = audioTracksMenu_.addAction(label.replace("&", "&&"));
+        action->setCheckable(true);
+        action->setChecked(track.first == active);
+        connect(action, &QAction::triggered, this, [this, id = track.first]() {
+            if (player_ && audioTracksAvailable_)
+                player_->SetAudioTrack(id);
+        });
+    }
+    audioTracksMenu_.popup(QCursor::pos());
+}
+
 void SpyderPlayerApp::EnableSubtitles(bool enable)
 {
     subtitlesEnabled_ = enable;
@@ -1172,7 +1227,8 @@ void SpyderPlayerApp::UserActivityDetected()
 
 void SpyderPlayerApp::InactivityDetected()
 {
-    if (isFullScreen_ && !controlpanelFS_.hasFocus() && !subtitlesMenu_->isVisible())
+    if (isFullScreen_ && !controlpanelFS_.hasFocus() && !subtitlesMenu_->isVisible()
+        && !audioTracksMenu_.isVisible())
     {
         controlpanelFS_.hide();
         overlay_->SetTitleVisible(false);
@@ -1249,6 +1305,8 @@ void SpyderPlayerApp::StartSelectedChannel(string channelName, string source)
     PRINT << "PlaySelectedChannel: " << channelName;
     PRINT << "Source: " << source;
 
+    audioTracksAvailable_ = false;
+    RefreshAudioTracks();
     currentChannelName_ = channelName;
     currentChannelSource_ = source;
 

@@ -61,6 +61,10 @@ private:
 #endif
     QTimer *stalledVideoTimer_;
     QTimer *playbackStatusTimer_;
+    QMenu audioTracksMenu_;
+    bool audioTracksAvailable_ = false;
+    void RefreshAudioTracks();
+    void ShowAudioTracks();
     QMenu  *subtitlesMenu_;
     bool subtitlesEnabled_ = false;
     qint64 videoPosition_ = 0;
