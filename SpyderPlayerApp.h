@@ -114,7 +114,7 @@ private:
     void ShowSettings();
 
     // Player Functions
-    void RunPlaybackAction(const char *name, std::function<void()> action);
+    void RunPlaybackAction(std::function<void()> action);
     void StartSelectedChannel(string channelName, string source);
     void StopPlayerNow();
     void InitPlayer();
