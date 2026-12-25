@@ -2,6 +2,7 @@
 #include "Global.h"
 
 #include <QCursor>
+#include <QGraphicsOpacityEffect>
 #include <QFont>
 #include <QEvent>
 #include <QKeyEvent>
@@ -78,7 +79,14 @@ SpyderPlayerApp::SpyderPlayerApp(QWidget *parent, AppData *appData): QWidget(par
     //-----------------------------
     // Setup Control Panels
     //-----------------------------
-    controlpanelFS_.setWindowOpacity(0.8);
+    // One native window lets the compositor present both widgets in one frame.
+    fullscreenOverlay_.setAttribute(Qt::WA_TranslucentBackground);
+    fullscreenOverlay_.setAttribute(Qt::WA_ShowWithoutActivating);
+    fullscreenOverlay_.installEventFilter(this);
+    controlpanelFS_.setParent(&fullscreenOverlay_, Qt::Widget);
+    auto *opacity = new QGraphicsOpacityEffect(&controlpanelFS_);
+    opacity->setOpacity(0.8);
+    controlpanelFS_.setGraphicsEffect(opacity);
     controlpanelFS_.hide();
     controlpanelFS_.installEventFilter(this);
     //ui.Bottom_Widget->layout = controlPanelFS;
@@ -103,6 +111,9 @@ SpyderPlayerApp::SpyderPlayerApp(QWidget *parent, AppData *appData): QWidget(par
     VideoOverlay::VideoPanelType panelType = appData_->PlayerType_ == ENUM_PLAYER_TYPE::QTMEDIA ? VideoOverlay::VideoPanelType::QVideoPanel : VideoOverlay::VideoPanelType::QWidget;
     overlay_ = new VideoOverlay(this, panelType);
     overlay_->SetAppObject(this);
+    // Keep the controls above the native video surface on both backends.
+    fullscreenOverlay_.setParent(overlay_, Qt::Tool | Qt::FramelessWindowHint);
+    overlay_->titleBar_->setParent(&fullscreenOverlay_, Qt::Widget);
 #ifdef Q_OS_WIN
     // Keep exposed video host pixels black at fractional display scaling.
     ui_.VideoView_widget->setStyleSheet("QWidget#VideoView_widget { background-color: black; }");
@@ -198,7 +209,7 @@ SpyderPlayerApp::SpyderPlayerApp(QWidget *parent, AppData *appData): QWidget(par
     inactivityTimer_ = new QTimer(this);
     inactivityTimer_->setInterval(5000);
     connect(inactivityTimer_, &QTimer::timeout, this, &SpyderPlayerApp::InactivityDetected);
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     // Native video surfaces may receive movement without a QWidget mouse event.
     connect(&videoMouseTimer_, &QTimer::timeout, this, [this]() {
         const QPoint pos = QCursor::pos();
@@ -212,7 +223,7 @@ SpyderPlayerApp::SpyderPlayerApp(QWidget *parent, AppData *appData): QWidget(par
             || !overlay_->rect().contains(overlay_->mapFromGlobal(pos)))
             return;
 
-        if (controlpanelFS_.isHidden())
+        if (fullscreenOverlay_.isHidden())
             UserActivityDetected();
         else if (inactivityTimer_->isActive())
             inactivityTimer_->start();
@@ -270,7 +281,7 @@ SpyderPlayerApp::~SpyderPlayerApp()
     delete playbackStatusTimer_;
     delete stalledVideoTimer_;
     delete player_;
-    delete overlay_;
+    // QWidget deletes overlay_ after its member child fullscreenOverlay_ is gone.
     delete appData_;
 }
 
@@ -734,7 +745,6 @@ void SpyderPlayerApp::mouseReleaseEvent(QMouseEvent *event)
     {   
         //##overlay_->show();
         overlay_->Resize();
-        controlpanelFS_.raise();
     }
     else
         controlpanel_.setFocus();
@@ -758,11 +768,10 @@ void SpyderPlayerApp::resizeEvent(QResizeEvent *event)
 //***************************************************************************************
 void SpyderPlayerApp::PlayerNormalScreen()
 {
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     videoMouseTimer_.stop();
 #endif
-    controlpanelFS_.hide();
-    overlay_->SetTitleVisible(false);
+    HideFullscreenControls();
     setWindowState(Qt::WindowState::WindowNoState);
     ui_.Horizontal_splitter->setSizes({350, 1000});  // Restore left side
     ui_.Vertical_splitter->setSizes({800, 1});
@@ -775,7 +784,6 @@ void SpyderPlayerApp::PlayerNormalScreen()
     //setFocus();
     isFullScreen_ = false;
     isControlPanelVisible_ = true;
-    ShowControlPanel();
     //overlay_->show();
     //##overlay_->hide();
 
@@ -809,19 +817,20 @@ void SpyderPlayerApp::PlayerFullScreen()
     ui_.Vertical_splitter->setHandleWidth(0);
     player_->GetVideoPanel()->showFullScreen();
 
-    // Delay showing control panel
-    QTimer::singleShot(200, this, [this]() { overlay_->Resize(true);});
-    QTimer::singleShot(250, this, [this]() { ShowControlPanel(); });
-    QTimer::singleShot(220, this, [this]() { overlay_->SetTitleVisible(true); });
-
-    //if (platform_ == "Linux")
-        // Initial postion is off when going to fullscreen in linux, so just hide it initially
-        //controlpanelFS_.hide();
-
-    //overlay_->activateWindow();
-    //player_->GetVideoPanel()->activateWindow();
-    inactivityTimer_->start();
-#ifdef Q_OS_WIN
+    // Wait for the fullscreen geometry before presenting both widgets.
+    QTimer::singleShot(250, this, [this]() {
+        if (!isFullScreen_ || isMinimized())
+            return;
+        overlay_->Resize(true);
+        ShowControlPanel();
+        inactivityTimer_->start();
+    });
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+#ifdef Q_OS_MACOS
+    // VLC already forwards mouse movement on macOS.
+    if (overlay_->panelType_ != VideoOverlay::VideoPanelType::QVideoPanel)
+        return;
+#endif
     lastVideoMousePos_ = QCursor::pos();
     videoMouseTimer_.start(100);
 #endif
@@ -835,54 +844,32 @@ void SpyderPlayerApp::PlayerMinimized()
     //##overlay_->hide();
 }
 
-void SpyderPlayerApp::ShowControlPanel(bool initial)
+void SpyderPlayerApp::HideFullscreenControls()
 {
-    Q_UNUSED(initial);
-    
-    int panel_width = controlpanelFS_.width();
-    int panel_height = controlpanelFS_.height();
-    
-    QPoint global_pos;
+    fullscreenOverlay_.hide();
+    overlay_->SetTitleVisible(false);
+}
 
-    //if (windowState() == Qt::WindowState::WindowFullScreen)  
-    if (isFullScreen_ and !isPlaylistVisible_)
-    {
-        int new_x = (width() - panel_width) / 2;
-        int new_y = height() - panel_height - 20;
-        global_pos = mapToGlobal(QPoint(new_x, new_y));
-    }
-    else if (isFullScreen_ and isPlaylistVisible_)
-    {
-        try
-        {
-            int new_x = (GetVideoPanelWidth() - panel_width) / 2; 
-            int new_y = GetVideoPanelHeight() - panel_height - 20;
-            global_pos = player_->GetVideoPanel()->mapToGlobal(QPoint(new_x, new_y));
-        }
-        catch(const std::exception& e)
-        {
-            PRINT << e.what();
-            return;
-        }
+void SpyderPlayerApp::ShowControlPanel()
+{
+    if (!isFullScreen_)
+        return;
 
-    }
-    
-    if (controlpanelPosition_ != global_pos)
-    {
-        controlpanelPosition_ = global_pos;
-        controlpanelFS_.move(global_pos);
-    }
-    
-    if (isFullScreen_)
-    {
-        controlpanelFS_.show();
-        controlpanelFS_.raise();
-    }
-    else
-    {
-        controlpanelFS_.hide();
-    }
-      
+    overlay_->SetTitleVisible(true);
+    QWidget *video = GetVideoPanelWidget();
+    fullscreenOverlay_.setGeometry(QRect(video->mapToGlobal(QPoint()), video->size()));
+    overlay_->titleBar_->setFixedWidth(video->width());
+    controlpanelFS_.move((video->width() - controlpanelFS_.width()) / 2,
+                         video->height() - controlpanelFS_.height() - 20);
+    controlpanelFS_.show();
+    // Leave the video between the title and controls available for mouse input.
+    const QRegion region = fullscreenOverlay_.childrenRegion();
+    if (fullscreenOverlay_.mask() != region)
+        fullscreenOverlay_.setMask(region);
+    if (!fullscreenOverlay_.isVisible())
+        fullscreenOverlay_.show();
+    // The fullscreen transition can restack the video after an early resize event.
+    fullscreenOverlay_.raise();
 }
 
 void SpyderPlayerApp::ToggleControlPanel()
@@ -932,16 +919,17 @@ void SpyderPlayerApp::TogglePlaylistView()
         if (isFullScreen_)
             QTimer::singleShot(0, this, [this]() {
                 if (isFullScreen_ && isPlaylistVisible_)
+                {
                     overlay_->Resize();
+                    if (fullscreenOverlay_.isVisible())
+                        ShowControlPanel();
+                }
             });
 #endif
     }
 
     if (isFullScreen_)
-    {
-        overlay_->SetTitleVisible(true);
         ShowControlPanel();
-    }
 }
 
 void SpyderPlayerApp::ChangePlayingUIStates(bool isPlaying)
@@ -1206,21 +1194,11 @@ void SpyderPlayerApp::SelectSubtitleTrack(QAction* menuItem)
 
 void SpyderPlayerApp::UserActivityDetected()
 {
-    if (isFullScreen_ )
+    if (isFullScreen_)
     {
         ShowCursorNormal();
 
-        if (platform_ == "Linux")
-            ShowControlPanel();
-        else
-            controlpanelFS_.show();
-
-        overlay_->SetTitleVisible(true);
-        //player_->SetVideoTitleVisible(true);
-
-        //controlpanelFS_.activateWindow();
-        //overlay_->activateWindow();
-        controlpanelFS_.raise();
+        ShowControlPanel();
         inactivityTimer_->start();
     }
 }
@@ -1230,9 +1208,7 @@ void SpyderPlayerApp::InactivityDetected()
     if (isFullScreen_ && !controlpanelFS_.hasFocus() && !subtitlesMenu_->isVisible()
         && !audioTracksMenu_.isVisible())
     {
-        controlpanelFS_.hide();
-        overlay_->SetTitleVisible(false);
-        //player_->SetVideoTitleVisible(false);
+        HideFullscreenControls();
 
         if (!isPlaylistVisible_ && !settingsManager_->IsVisible())
         {
@@ -1317,7 +1293,6 @@ void SpyderPlayerApp::StartSelectedChannel(string channelName, string source)
     // Stop() resets player defaults and retries
     player_->Stop();
     overlay_->SetTitleText(QSTR(channelName));
-    overlay_->SetTitleVisible(isFullScreen_);
     //player_->SetVideoTitle(QSTR(channelName));
     //player_->SetVideoTitleVisible(isFullScreen_);    
     player_->SetVideoSource(source);

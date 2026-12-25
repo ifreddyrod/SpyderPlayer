@@ -68,7 +68,7 @@ VideoOverlay::VideoOverlay(QWidget *parent, VideoPanelType panelType ) : QWidget
 
 VideoOverlay::~VideoOverlay()
 {
-    delete titleBar_;
+    // The fullscreen controls window owns titleBar_ after setup.
     delete overlayStack_;
 }
 
@@ -192,15 +192,11 @@ void VideoOverlay::Resize(bool forceFullscreen)
     }
 
 #ifdef Q_OS_WIN
-    titleBar_->setFixedWidth(width());
     const QPoint global_pos = panel->mapToGlobal(QPoint(inset, inset));
 #else
-    titleBar_->setFixedWidth(panelWidth - 4);
     const QPoint global_pos = panel->mapToGlobal(panel->pos() + QPoint(inset, inset));
 #endif
     move(global_pos);
-
-    titleBar_->move(global_pos);
 }
 
 void VideoOverlay::ShowVideoPanel()
@@ -218,16 +214,13 @@ void VideoOverlay::ShowBlankOverlay()
     videoWidget_->hide();
     overlayStack_->setCurrentIndex(0);
     SetTitleVisible(false);
+    // The controls can remain visible when playback stops.
+    QWidget *host = titleBar_->parentWidget();
+    host->setMask(host->childrenRegion());
 }
 
 void VideoOverlay::SetTitleText(const QString &text)
 {
-    if (titleBar_->isVisible())
-    {
-        titleBar_->hide();
-        titleLabel_->setText("");
-        titleBar_->show();
-    }
     titleLabel_->setText(text);
     titleLabel_->adjustSize();
 }
@@ -236,15 +229,7 @@ void VideoOverlay::SetTitleVisible(bool visible)
 {
     titleVisible_ = visible;
 
-    if (overlayStack_->currentIndex() == 0) 
-    {
-        titleBar_->setVisible(false);
-    }
-    else
-    {
-        titleBar_->setVisible(visible);
-        if (visible)    titleBar_->raise();
-    }
+    titleBar_->setVisible(visible && overlayStack_->currentIndex() != 0);
 }
 
 QVideoWidget* VideoOverlay::NewVideoPanel()

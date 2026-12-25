@@ -55,7 +55,7 @@ private:
     AppData *appData_;
     VideoPlayer* player_ = nullptr;
     QTimer *inactivityTimer_;
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     QTimer videoMouseTimer_;
     QPoint lastVideoMousePos_;
 #endif
@@ -71,7 +71,6 @@ private:
     qint64 videoDuration_ = 0;
     bool videoChangesPosition_ = false;
     bool isVideoPlaying_ = false;
-    QPoint controlpanelPosition_ = QPoint(0, 0);
     int volume_ = 100;
     bool retryPlaying_ = true;
     int retryCount_ = 3;
@@ -82,6 +81,8 @@ private:
     Ui::PlayerMainWindow ui_;
     SplashScreen splashscreen_;
     VideoControlPanel controlpanel_;
+    // Declare the parent first so its member child is destroyed before it.
+    QWidget fullscreenOverlay_{this, Qt::Tool | Qt::FramelessWindowHint};
     VideoControlPanel controlpanelFS_;
     VideoOverlay* overlay_;
     PlaylistManager* playlistManager_;
@@ -101,7 +102,8 @@ private:
     void PlayerNormalScreen();
     void PlayerFullScreen();
     void PlayerMinimized();
-    void ShowControlPanel(bool initial = false);
+    void ShowControlPanel();
+    void HideFullscreenControls();
     void ToggleControlPanel();
     void TogglePlaylistView();
     void ChangePlayingUIStates(bool isPlaying);
