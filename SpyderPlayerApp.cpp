@@ -867,7 +867,10 @@ void SpyderPlayerApp::ShowControlPanel()
     overlay_->SetTitleVisible(true);
     QWidget *video = GetVideoPanelWidget();
     fullscreenOverlay_.setGeometry(QRect(video->mapToGlobal(QPoint()), video->size()));
-    overlay_->titleBar_->setFixedWidth(video->width());
+    // Include the label padding and top spacer before computing the overlay mask.
+    auto *titleBar = overlay_->titleBar_;
+    titleBar->layout()->activate();
+    titleBar->setFixedSize(video->width(), titleBar->sizeHint().height());
     controlpanelFS_.move((video->width() - controlpanelFS_.width()) / 2,
                          video->height() - controlpanelFS_.height() - 20);
     controlpanelFS_.show();
