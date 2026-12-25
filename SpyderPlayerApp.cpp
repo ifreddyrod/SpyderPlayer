@@ -167,11 +167,18 @@ SpyderPlayerApp::SpyderPlayerApp(QWidget *parent, AppData *appData): QWidget(par
     connect(controlpanel_.ui_.Mute_button, &QPushButton::clicked, this, &SpyderPlayerApp::MutePlayer);
     connect(controlpanelFS_.ui_.Mute_button, &QPushButton::clicked, this, &SpyderPlayerApp::MutePlayer);
 
-    connect(controlpanel_.ui_.FullVolume_button, &QPushButton::clicked, this, &SpyderPlayerApp::FullVolumePlayer);
-    connect(controlpanelFS_.ui_.FullVolume_button, &QPushButton::clicked, this, &SpyderPlayerApp::FullVolumePlayer);
-
-    connect(controlpanel_.ui_.Volume_slider, &QSlider::valueChanged, this, &SpyderPlayerApp::ChangeVolume);
-    connect(controlpanelFS_.ui_.Volume_slider, &QSlider::valueChanged, this, &SpyderPlayerApp::ChangeVolume);
+    for (auto *panel : {&controlpanel_, &controlpanelFS_})
+    {
+        connect(panel->ui_.ToggleFullScreen_button, &QPushButton::clicked,
+                this, &SpyderPlayerApp::ToggleFullScreen);
+        connect(panel, &VideoControlPanel::VolumeChanged, this, &SpyderPlayerApp::ChangeVolume);
+    }
+    controlpanelFS_.ui_.ToggleFullScreen_button->setIcon(QIcon(":/icons/icons/exit-fullscreen.xpm"));
+    controlpanelFS_.ui_.ToggleFullScreen_button->setToolTip(tr("Exit fullscreen"));
+    connect(&controlpanelFS_, &VideoControlPanel::VolumePopupClosed, this, [this]() {
+        if (isFullScreen_)
+            inactivityTimer_->start();
+    });
 
     connect(controlpanel_.ui_.ToggleList_button, &QPushButton::clicked, this, &SpyderPlayerApp::TogglePlaylistView);
     connect(controlpanelFS_.ui_.ToggleList_button, &QPushButton::clicked, this, &SpyderPlayerApp::TogglePlaylistView);
@@ -181,10 +188,6 @@ SpyderPlayerApp::SpyderPlayerApp(QWidget *parent, AppData *appData): QWidget(par
 
     connect(controlpanel_.ui_.AudioTrack_button, &QPushButton::clicked, this, &SpyderPlayerApp::ShowAudioTracks);
     connect(controlpanelFS_.ui_.AudioTrack_button, &QPushButton::clicked, this, &SpyderPlayerApp::ShowAudioTracks);
-
-    //controlpanel_.ui_.Volume_slider->setValue(100);
-    //controlpanelFS_.ui_.Volume_slider->setValue(100); 
-    //player_->SetVolume(100);
 
     connect(controlpanel_.ui_.VideoPosition_slider, &QSlider::sliderPressed, this, &SpyderPlayerApp::OnPositionSliderPressed);
     connect(controlpanelFS_.ui_.VideoPosition_slider, &QSlider::sliderPressed, this, &SpyderPlayerApp::OnPositionSliderPressed);
@@ -439,10 +442,9 @@ void SpyderPlayerApp::InitPlayer()
         connect(player_, &VideoPlayer::SIGNAL_PlayerStateChanged, this, &SpyderPlayerApp::PlaybackStateChanged);
         connect(player_, &VideoPlayer::SIGNAL_EnableSubtitles, this, &SpyderPlayerApp::EnableSubtitles);  
 
-        // Connect Volume Signals
-        controlpanel_.ui_.Volume_slider->setValue(100);
-        controlpanelFS_.ui_.Volume_slider->setValue(100); 
-        player_->SetVolume(100);
+        controlpanel_.SetMaxVolume(player_->GetMaxVolume());
+        controlpanelFS_.SetMaxVolume(player_->GetMaxVolume());
+        ChangeVolume(100);
 
         ui_.Status_label->setText(playerName + " Ready ...");
     }
@@ -538,10 +540,7 @@ bool SpyderPlayerApp::eventFilter(QObject *object, QEvent *event)
         {
             if(keyEvent->key() == appData_->HotKeys_.toggleFullscreen)
             {
-                if (isFullScreen_)
-                    PlayerNormalScreen();
-                else
-                    PlayerFullScreen();
+                ToggleFullScreen();
             }
             else if (keyEvent->key() == appData_->HotKeys_.escapeFullscreen && isFullScreen_)
             {
@@ -630,11 +629,11 @@ bool SpyderPlayerApp::eventFilter(QObject *object, QEvent *event)
             {
                 if(keyEvent->key() == appData_->HotKeys_.volumeUp)
                 {
-                    IncreaseVolume();
+                    AdjustVolume(10);
                 }
                 else if(keyEvent->key() == appData_->HotKeys_.volumeDown)
                 {
-                    DecreaseVolume();
+                    AdjustVolume(-10);
                 }
                 else if(keyEvent->key() == appData_->HotKeys_.seekForward)
                 {
@@ -766,6 +765,16 @@ void SpyderPlayerApp::resizeEvent(QResizeEvent *event)
 //***************************************************************************************
 // GUI Functions
 //***************************************************************************************
+void SpyderPlayerApp::ToggleFullScreen()
+{
+    if (!player_)
+        return;
+    if (isFullScreen_)
+        PlayerNormalScreen();
+    else
+        PlayerFullScreen();
+}
+
 void SpyderPlayerApp::PlayerNormalScreen()
 {
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
@@ -1206,7 +1215,7 @@ void SpyderPlayerApp::UserActivityDetected()
 void SpyderPlayerApp::InactivityDetected()
 {
     if (isFullScreen_ && !controlpanelFS_.hasFocus() && !subtitlesMenu_->isVisible()
-        && !audioTracksMenu_.isVisible())
+        && !audioTracksMenu_.isVisible() && !controlpanelFS_.IsVolumePopupVisible())
     {
         HideFullscreenControls();
 
@@ -1410,77 +1419,43 @@ void SpyderPlayerApp::PlayLastChannel()
 //*****************************************************************************************
 void SpyderPlayerApp::MutePlayer()
 {
-    if (player_->IsMuted())
-    {
-        controlpanelFS_.ui_.Volume_slider->setEnabled(true);
-        controlpanelFS_.ui_.FullVolume_button->setEnabled(true);
-        controlpanel_.ui_.Volume_slider->setEnabled(true);
-        controlpanel_.ui_.FullVolume_button->setEnabled(true);
-        player_->Mute(false);
-        player_->SetVolume(volume_);
-        UpdateVolumeSlider(volume_);
-    }
-    else
-    {
+    if (!player_)
+        return;
+    const bool mute = !player_->IsMuted();
+    if (mute)
         volume_ = player_->GetVolume();
-        UpdateVolumeSlider(0);
-        controlpanelFS_.ui_.Volume_slider->setEnabled(false);
-        controlpanelFS_.ui_.FullVolume_button->setEnabled(false);
-        controlpanel_.ui_.Volume_slider->setEnabled(false);
-        controlpanel_.ui_.FullVolume_button->setEnabled(false);
-        player_->Mute(true);
-    }
+
+    player_->Mute(mute);
+    if (!mute)
+        player_->SetVolume(volume_);
+    UpdateVolumeSlider(mute ? 0 : volume_);
+    for (auto *panel : {&controlpanel_, &controlpanelFS_})
+        panel->ui_.Volume_button->setEnabled(!mute);
 }
 
 void SpyderPlayerApp::UpdateVolumeSlider(int volume)
 {
-    controlpanelFS_.ui_.Volume_slider->setValue(volume);
-    controlpanel_.ui_.Volume_slider->setValue(volume);
+    controlpanelFS_.SetVolume(volume);
+    controlpanel_.SetVolume(volume);
 }
 
-void SpyderPlayerApp::FullVolumePlayer()
+void SpyderPlayerApp::ChangeVolume(int volume)
 {
-    player_->SetVolume(100);
-    UpdateVolumeSlider(100);
-}
-
-void SpyderPlayerApp::ChangeVolume()
-{
-    QSlider *slider = dynamic_cast<QSlider *>(sender());
-    int volume = slider->value();
-    //PRINT << "Volume: " << volume;
-
+    if (!player_)
+        return;
+    volume = qBound(0, volume, player_->GetMaxVolume());
     player_->SetVolume(volume);
     UpdateVolumeSlider(volume);
-    player_->Mute(false);
 }
 
-void SpyderPlayerApp::IncreaseVolume()
+void SpyderPlayerApp::AdjustVolume(int delta)
 {
-    if (player_->IsMuted())
+    if (!player_ || player_->IsMuted())
         return;
 
-    int volume = player_->GetVolume();
-    volume = volume + 10;
-    if (volume > 100)
-        volume = 100;
-
-    player_->SetVolume(volume);
-    UpdateVolumeSlider(volume);
-}
-
-void SpyderPlayerApp::DecreaseVolume()
-{
-    if (player_->IsMuted())
-        return;
-
-    int volume = player_->GetVolume();
-    volume = volume - 10;
-    if (volume < 0)
-        volume = 0;
-
-    player_->SetVolume(volume);
-    UpdateVolumeSlider(volume);
+    ChangeVolume(player_->GetVolume() + delta);
+    auto &panel = isFullScreen_ ? controlpanelFS_ : controlpanel_;
+    panel.ShowVolumeFeedback();
 }
 
 //*****************************************************************************************

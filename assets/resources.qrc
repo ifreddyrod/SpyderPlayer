@@ -1,5 +1,7 @@
 <RCC>
   <qresource prefix="icons">
+    <file>icons/fullscreen.xpm</file>
+    <file>icons/exit-fullscreen.xpm</file>
     <file>icons/track-list.png</file>
     <file>icons/track-list-disabled.png</file>
     <file>icons/BlankScreen.png</file>

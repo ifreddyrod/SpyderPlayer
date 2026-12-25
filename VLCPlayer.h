@@ -34,6 +34,7 @@ public:
     qint64 GetVideoDuration() override;
     void SetVolume(int volume) override;
     int GetVolume() override;
+    int GetMaxVolume() const override { return 200; }
     bool IsMuted() override;
     void Mute(bool mute) override;
     QString GetVideoResolution() override;

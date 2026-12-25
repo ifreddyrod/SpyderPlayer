@@ -133,10 +133,9 @@ private:
     void PlayNextChannel();
     void PlayPreviousChannel();
     void PlayLastChannel();
-    void FullVolumePlayer();
-    void ChangeVolume();
-    void IncreaseVolume();
-    void DecreaseVolume();
+    void ToggleFullScreen();
+    void ChangeVolume(int volume);
+    void AdjustVolume(int delta);
     void UpdateVolumeSlider(int volume);
     void OnPositionSliderPressed();
     void OnPositionSliderMoved();

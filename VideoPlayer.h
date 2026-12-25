@@ -37,6 +37,7 @@ public:
     virtual qint64 GetPosition() = 0;
     virtual void SetVolume(int volume) = 0;
     virtual int GetVolume() = 0;
+    virtual int GetMaxVolume() const { return 100; }
     virtual void Mute(bool mute) = 0;
     virtual bool IsMuted() = 0;
     virtual void SetVideoSource(const std::string& videoSource) = 0;
