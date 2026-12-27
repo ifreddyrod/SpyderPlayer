@@ -1,7 +1,9 @@
 // VLCPlayer.cpp
 #include "VLCPlayer.h"
 #include "SpyderPlayerApp.h"
+#include <QByteArray>
 #include <QDebug>
+#include <QScreen>
 #include <QThread>
 #include <QApplication>
 #include <string>
@@ -413,6 +415,26 @@ void VLCPlayer::UpdatePlayerStatus()
 }
 
 
+// Limit adaptive streams to the display, even while the player is windowed.
+// Set options per media so switching screens doesn't require recreating VLC.
+static void applyDisplayQuality(libvlc_media_t *media, const QWidget *panel)
+{
+    const QScreen *screen = panel ? panel->screen() : nullptr;
+    if (!screen)
+        return;
+
+    const QSize pixels = screen->size() * panel->devicePixelRatioF();
+    if (pixels.isEmpty())
+        return;
+
+    const QByteArray width = QByteArray("adaptive-maxwidth=") + QByteArray::number(pixels.width());
+    const QByteArray height = QByteArray("adaptive-maxheight=") + QByteArray::number(pixels.height());
+    libvlc_media_add_option(media, "adaptive-logic=highest");
+    libvlc_media_add_option(media, width.constData());
+    libvlc_media_add_option(media, height.constData());
+    PRINT << "VLC adaptive quality: highest up to" << pixels;
+}
+
 void VLCPlayer::SetVideoSource(const std::string& videoSource)
 {
     audioTrackCount_ = -1;
@@ -468,6 +490,7 @@ void VLCPlayer::SetVideoSource(const std::string& videoSource)
             libvlc_media_add_option(media_, "avcodec-hw=none");
         }
   
+        applyDisplayQuality(media_, videoPanel_);
         libvlc_media_player_set_media(mediaPlayer_, media_);
     } 
     catch (const std::exception& e) 
@@ -732,7 +755,7 @@ QString VLCPlayer::GetVideoResolution()
     unsigned best_width = 0;
     unsigned best_height = 0;
 
-    // Find the best resolution since VLC will default to it
+    // Report the largest known track. Adaptive selection is handled separately.
     for (unsigned i = 0; i < track_count; i++) 
     {
         libvlc_media_track_t* track = tracks[i];
