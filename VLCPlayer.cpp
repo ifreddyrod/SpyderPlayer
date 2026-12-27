@@ -415,17 +415,44 @@ void VLCPlayer::UpdatePlayerStatus()
 }
 
 
-// Limit adaptive streams to the display, even while the player is windowed.
-// Set options per media so switching screens doesn't require recreating VLC.
-static void applyDisplayQuality(libvlc_media_t *media, const QWidget *panel)
+// XWayland can expose a scaled desktop instead of the monitor's output mode.
+// A pair of explicit VLC limits takes precedence on machines where this happens.
+static QSize configuredVideoLimit(const QString &setupArgs)
 {
-    const QScreen *screen = panel ? panel->screen() : nullptr;
-    if (!screen)
-        return;
+    QSize limit;
+    for (const QString &arg : setupArgs.split(' ', Qt::SkipEmptyParts))
+    {
+        if (arg.startsWith("--adaptive-maxwidth="))
+            limit.setWidth(arg.section('=', 1).toInt());
+        else if (arg.startsWith("--adaptive-maxheight="))
+            limit.setHeight(arg.section('=', 1).toInt());
+    }
+    return limit;
+}
 
-    const QSize pixels = screen->size() * panel->devicePixelRatioF();
+static void applyDisplayQuality(libvlc_media_t *media, const QWidget *panel,
+                                const QString &setupArgs)
+{
+    QSize pixels = configuredVideoLimit(setupArgs);
     if (pixels.isEmpty())
-        return;
+    {
+        const QScreen *screen = panel ? panel->screen() : nullptr;
+        if (!screen || screen->size().isEmpty())
+            return;
+
+        const qreal scale = panel->devicePixelRatioF();
+        pixels = screen->size() * scale;
+#ifdef Q_OS_LINUX
+        // VLC rejects a rendition even if fractional scaling loses just one pixel.
+        if (qAbs(pixels.width() - 3840) <= 2 && qAbs(pixels.height() - 2160) <= 2)
+            pixels = QSize(3840, 2160);
+#endif
+        PRINT << "VLC display:" << screen->size() << "device pixel ratio:" << scale;
+    }
+    else
+    {
+        PRINT << "VLC display limit from VLCSetupArgs:" << pixels;
+    }
 
     const QByteArray width = QByteArray("adaptive-maxwidth=") + QByteArray::number(pixels.width());
     const QByteArray height = QByteArray("adaptive-maxheight=") + QByteArray::number(pixels.height());
@@ -490,7 +517,7 @@ void VLCPlayer::SetVideoSource(const std::string& videoSource)
             libvlc_media_add_option(media_, "avcodec-hw=none");
         }
   
-        applyDisplayQuality(media_, videoPanel_);
+        applyDisplayQuality(media_, videoPanel_, app_->GetAppData()->VLCSetupArgs_);
         libvlc_media_player_set_media(mediaPlayer_, media_);
     } 
     catch (const std::exception& e) 
