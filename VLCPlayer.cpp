@@ -8,9 +8,13 @@
 #include <stdexcept>
 #include <filesystem>
 #include <algorithm>
-#ifdef Q_OS_WIN
 #include <chrono>
 #include <future>
+#include <QCoreApplication>
+#include <QEventLoop>
+#include <QScopedValueRollback>
+
+#ifdef Q_OS_WIN
 // Exclude RPC headers that conflict with std::byte in this translation unit.
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -24,22 +28,22 @@
 
 static void stopVlcPlayer(libvlc_media_player_t *player)
 {
-#ifdef Q_OS_WIN
-    // VLC may send synchronous messages to the Qt window during video teardown.
-    // Finish Stop before reusing or releasing the player. Leave queued commands
-    // and timers for the normal Qt event loop to avoid nested playback actions.
+    // Let the window system service video teardown while VLC stops on a worker.
+    // Always finish before the caller reuses or releases the media player.
     auto stopped = std::async(std::launch::async, [player] {
         libvlc_media_player_stop(player);
     });
     while (stopped.wait_for(std::chrono::milliseconds(5)) == std::future_status::timeout)
     {
+#ifdef Q_OS_WIN
         MSG msg{};
         PeekMessageW(&msg, nullptr, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
+#else
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents |
+                                        QEventLoop::ExcludeSocketNotifiers);
+#endif
     }
     stopped.get();
-#else
-    libvlc_media_player_stop(player);
-#endif
 }
 
 VLCPlayer::VLCPlayer(Ui::PlayerMainWindow* mainWindow, QWidget* parent)
@@ -65,6 +69,7 @@ VLCPlayer::~VLCPlayer()
 {
     PRINT << "VLCPlayer destructor called";
 
+    stopAll_ = true;
     // Stop timers first to prevent pending events
     if (updateTimer_) 
     {
@@ -99,13 +104,7 @@ VLCPlayer::~VLCPlayer()
         // Stop video output before releasing the player.
         try 
         {
-#ifdef Q_OS_WIN
-            // Also stop paused or opening streams before releasing the player.
             stopVlcPlayer(mediaPlayer_);
-#else
-            if (libvlc_media_player_is_playing(mediaPlayer_))
-                stopVlcPlayer(mediaPlayer_);
-#endif
         } catch (const std::exception& e)
         {
             qDebug() << "Error stopping media player in destructor: " << e.what();
@@ -300,6 +299,9 @@ void VLCPlayer::HandleVLCEvent(const libvlc_event_t* event, void* data)
 
 void VLCPlayer::UpdatePlayerStatus()
 {
+    if (stopAll_)
+        return;
+
     ENUM_PLAYER_STATE currentState = GetPlayerState();
     int subtitleCount = 0;
     //PRINT << "--->UpdatePlayerStatus: " << QSTR(PlayerStateToString(currentState));
@@ -628,7 +630,10 @@ void VLCPlayer::StopPlayback()
     stalledVideoTimer_->stop();
     try
     {
-        if (libvlc_media_player_is_playing(mediaPlayer_))
+        // Qt can dispatch status timers and delayed PlaySource calls during stop.
+        // Restore the previous flag so stall recovery can resume afterwards.
+        QScopedValueRollback<bool> stopping(stopAll_, true);
+        if (mediaPlayer_ && media_)
             stopVlcPlayer(mediaPlayer_);
     }
     catch (const std::exception& e)
