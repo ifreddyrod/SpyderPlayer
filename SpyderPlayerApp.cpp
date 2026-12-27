@@ -2,6 +2,8 @@
 #include "Global.h"
 
 #include <QCursor>
+#include <QPainter>
+#include <QStyleOptionMenuItem>
 #include <QGraphicsOpacityEffect>
 #include <QFont>
 #include <QEvent>
@@ -242,12 +244,6 @@ SpyderPlayerApp::SpyderPlayerApp(QWidget *parent, AppData *appData): QWidget(par
     playbackStatusTimer_->setInterval(interval);
     connect(playbackStatusTimer_, &QTimer::timeout, this, &SpyderPlayerApp::UpdatePlaybackStatus);
 
-    //-----------------------------
-    // Setup Drop Down Menus
-    //-----------------------------
-    subtitlesMenu_ = new QMenu(this);
-    subtitlesMenu_->connect(subtitlesMenu_, &QMenu::triggered, this, &SpyderPlayerApp::SelectSubtitleTrack);
-    
     //-----------------------------
     // Size the Fonts
     //-----------------------------
@@ -1114,6 +1110,33 @@ void SpyderPlayerApp::OnHSplitterResized(int pos, int index)
         ShowControlPanel();
 }
 
+QAction *SpyderPlayerApp::TrackMenu::addTrack(QString label, bool active)
+{
+    QAction *action = addAction(label.replace("&", "&&"));
+    action->setCheckable(true);
+    action->setChecked(active);
+    if (active)
+    {
+        QPixmap mark(":/icons/icons/check.png");
+        QPainter painter(&mark);
+        painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
+        painter.fillRect(mark.rect(), palette().color(QPalette::WindowText));
+        painter.end();
+        action->setIcon(QIcon(mark));
+        action->setIconVisibleInMenu(true);
+    }
+    return action;
+}
+
+void SpyderPlayerApp::TrackMenu::initStyleOption(QStyleOptionMenuItem *option, const QAction *action) const
+{
+    QMenu::initStyleOption(option, action);
+    // Keep the checked state accessible, but draw only the icon, even with Fusion.
+    option->checkType = QStyleOptionMenuItem::NotCheckable;
+    option->menuHasCheckableItems = false;
+    option->checked = false;
+}
+
 void SpyderPlayerApp::RefreshAudioTracks()
 {
     audioTracksMenu_.close();
@@ -1147,9 +1170,7 @@ void SpyderPlayerApp::ShowAudioTracks()
                      return other.second == track.second;
                  }) > 1)
             label = tr("%1 (Track %2)").arg(label).arg(number);
-        QAction *action = audioTracksMenu_.addAction(label.replace("&", "&&"));
-        action->setCheckable(true);
-        action->setChecked(track.first == active);
+        QAction *action = audioTracksMenu_.addTrack(label, track.first == active);
         connect(action, &QAction::triggered, this, [this, id = track.first]() {
             if (player_ && audioTracksAvailable_)
                 player_->SetAudioTrack(id);
@@ -1167,41 +1188,27 @@ void SpyderPlayerApp::EnableSubtitles(bool enable)
 
 void SpyderPlayerApp::ShowSubtitleTracks()
 {
-    if (subtitlesEnabled_)
+    if (!player_ || !subtitlesEnabled_)
+        return;
+
+    const auto tracks = player_->GetSubtitleTracks();
+    if (tracks.isEmpty())
+        return;
+
+    subtitlesMenu_.clear();
+    const int active = player_->GetActiveSubtitleTrack();
+    for (const auto &track : tracks)
     {
-        QList<QPair <int, QString>> tracks = player_->GetSubtitleTracks();
-
-        //PRINT << "Available Subtitle Tracks: " << tracks.size();
-
-        if (tracks.size() > 0)
-        {
-            subtitlesMenu_->clear();
-
-            for(const auto& track : tracks)
-            {
-                if (track.second.isEmpty())
-                    subtitlesMenu_->addAction("Track " + QString::number(track.first));
-                else
-                    subtitlesMenu_->addAction(track.second);
-            }
-            //subtitlesMenu_->connect(subtitlesMenu_, &QMenu::triggered, this, &SpyderPlayerApp::SelectSubtitleTrack);
-            subtitlesMenu_->exec(QCursor::pos());
-        }
+        QString label = track.second;
+        if (label.isEmpty())
+            label = tr("Track %1").arg(track.first);
+        QAction *action = subtitlesMenu_.addTrack(label, track.first == active);
+        connect(action, &QAction::triggered, this, [this, id = track.first]() {
+            if (player_ && subtitlesEnabled_)
+                player_->SetSubtitleTrack(id);
+        });
     }
-}
-
-void SpyderPlayerApp::SelectSubtitleTrack(QAction* menuItem)
-{
-    // Get the index of the selected track
-    QList<QAction*> menuSelections = subtitlesMenu_->actions();
-    int index = menuSelections.indexOf(menuItem);
-
-    QList<QPair <int, QString>> tracks = player_->GetSubtitleTracks();
-
-
-    PRINT << "Selected menu index:" << index;
-    PRINT << "Selected track:" << tracks[index].first;
-    player_->SetSubtitleTrack(tracks[index].first);
+    subtitlesMenu_.popup(QCursor::pos());
 }
 
 void SpyderPlayerApp::UserActivityDetected()
@@ -1217,7 +1224,7 @@ void SpyderPlayerApp::UserActivityDetected()
 
 void SpyderPlayerApp::InactivityDetected()
 {
-    if (isFullScreen_ && !controlpanelFS_.hasFocus() && !subtitlesMenu_->isVisible()
+    if (isFullScreen_ && !controlpanelFS_.hasFocus() && !subtitlesMenu_.isVisible()
         && !audioTracksMenu_.isVisible() && !controlpanelFS_.IsVolumePopupVisible())
     {
         HideFullscreenControls();

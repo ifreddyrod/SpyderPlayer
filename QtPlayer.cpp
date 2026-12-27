@@ -709,6 +709,11 @@ QList<QPair<int, QString>> QtPlayer::GetSubtitleTracks()
     return subtitleList_;
 }
 
+int QtPlayer::GetActiveSubtitleTrack() const
+{
+    return player_->activeSubtitleTrack();
+}
+
 void QtPlayer::SetSubtitleTrack(int index)
 {
     try

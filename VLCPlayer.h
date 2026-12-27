@@ -39,6 +39,7 @@ public:
     void Mute(bool mute) override;
     QString GetVideoResolution() override;
     QList<QPair<int, QString>> GetSubtitleTracks() override;
+    int GetActiveSubtitleTrack() const override;
     void SetSubtitleTrack(int index) override;
     QList<QPair<int, QString>> GetAudioTracks() const override;
     int GetActiveAudioTrack() const override;

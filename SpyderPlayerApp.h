@@ -61,11 +61,18 @@ private:
 #endif
     QTimer *stalledVideoTimer_;
     QTimer *playbackStatusTimer_;
-    QMenu audioTracksMenu_;
+    class TrackMenu : public QMenu
+    {
+    public:
+        QAction *addTrack(QString label, bool active);
+    protected:
+        void initStyleOption(QStyleOptionMenuItem *option, const QAction *action) const override;
+    };
+    TrackMenu audioTracksMenu_;
     bool audioTracksAvailable_ = false;
     void RefreshAudioTracks();
     void ShowAudioTracks();
-    QMenu  *subtitlesMenu_;
+    TrackMenu subtitlesMenu_;
     bool subtitlesEnabled_ = false;
     qint64 videoPosition_ = 0;
     qint64 videoDuration_ = 0;
@@ -114,7 +121,6 @@ private:
     void ShowVideoResolution();
     void EnableSubtitles(bool enable);
     void ShowSubtitleTracks();
-    void SelectSubtitleTrack(QAction* menuItem);
     void UserActivityDetected();
     void StalledVideoDetected();
     void ShowSettings();

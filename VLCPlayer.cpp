@@ -816,6 +816,11 @@ QList<QPair<int, QString>> VLCPlayer::GetSubtitleTracks()
     return tracks;
 }
 
+int VLCPlayer::GetActiveSubtitleTrack() const
+{
+    return libvlc_video_get_spu(mediaPlayer_);
+}
+
 void VLCPlayer::SetSubtitleTrack(int index)
 {
     libvlc_video_set_spu(mediaPlayer_, index);
