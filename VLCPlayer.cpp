@@ -3,7 +3,6 @@
 #include "SpyderPlayerApp.h"
 #include <QByteArray>
 #include <QDebug>
-#include <QScreen>
 #include <QThread>
 #include <QApplication>
 #include <string>
@@ -150,15 +149,15 @@ std::vector<const char*> VLCPlayer::GetInitArgs(const QString& VCLSetupParams)
     
     std::vector<const char*> args;
     
-    if (VCLSetupParams.isEmpty()) 
-    {
-        return args;
-    }
-    
-    QStringList argsList = VCLSetupParams.split(' ', Qt::SkipEmptyParts);
+    bool hasAdaptiveLogic = false;
+    const QStringList argsList = VCLSetupParams.split(' ', Qt::SkipEmptyParts);
+    persistentByteArrays.reserve(argsList.size());
     
     for (const QString& arg : argsList) 
     {
+        if (arg == "--adaptive-logic" || arg.startsWith("--adaptive-logic="))
+            hasAdaptiveLogic = true;
+
         persistentByteArrays.push_back(arg.toUtf8());
         args.push_back(persistentByteArrays.back().constData());
         if(arg.contains("--avcodec-hw", Qt::CaseInsensitive))
@@ -167,7 +166,12 @@ std::vector<const char*> VLCPlayer::GetInitArgs(const QString& VCLSetupParams)
         }
     }
     
-    return args;    
+    // Prefer the best available stream regardless of desktop resolution or scaling.
+    // Explicit adaptive logic and resolution limits in VLCSetupArgs still apply.
+    if (!hasAdaptiveLogic)
+        args.push_back("--adaptive-logic=highest");
+
+    return args;
 }
 
 void VLCPlayer::SetupPlayer()
@@ -415,53 +419,6 @@ void VLCPlayer::UpdatePlayerStatus()
 }
 
 
-// XWayland can expose a scaled desktop instead of the monitor's output mode.
-// A pair of explicit VLC limits takes precedence on machines where this happens.
-static QSize configuredVideoLimit(const QString &setupArgs)
-{
-    QSize limit;
-    for (const QString &arg : setupArgs.split(' ', Qt::SkipEmptyParts))
-    {
-        if (arg.startsWith("--adaptive-maxwidth="))
-            limit.setWidth(arg.section('=', 1).toInt());
-        else if (arg.startsWith("--adaptive-maxheight="))
-            limit.setHeight(arg.section('=', 1).toInt());
-    }
-    return limit;
-}
-
-static void applyDisplayQuality(libvlc_media_t *media, const QWidget *panel,
-                                const QString &setupArgs)
-{
-    QSize pixels = configuredVideoLimit(setupArgs);
-    if (pixels.isEmpty())
-    {
-        const QScreen *screen = panel ? panel->screen() : nullptr;
-        if (!screen || screen->size().isEmpty())
-            return;
-
-        const qreal scale = panel->devicePixelRatioF();
-        pixels = screen->size() * scale;
-#ifdef Q_OS_LINUX
-        // VLC rejects a rendition even if fractional scaling loses just one pixel.
-        if (qAbs(pixels.width() - 3840) <= 2 && qAbs(pixels.height() - 2160) <= 2)
-            pixels = QSize(3840, 2160);
-#endif
-        PRINT << "VLC display:" << screen->size() << "device pixel ratio:" << scale;
-    }
-    else
-    {
-        PRINT << "VLC display limit from VLCSetupArgs:" << pixels;
-    }
-
-    const QByteArray width = QByteArray("adaptive-maxwidth=") + QByteArray::number(pixels.width());
-    const QByteArray height = QByteArray("adaptive-maxheight=") + QByteArray::number(pixels.height());
-    libvlc_media_add_option(media, "adaptive-logic=highest");
-    libvlc_media_add_option(media, width.constData());
-    libvlc_media_add_option(media, height.constData());
-    PRINT << "VLC adaptive quality: highest up to" << pixels;
-}
-
 void VLCPlayer::SetVideoSource(const std::string& videoSource)
 {
     audioTrackCount_ = -1;
@@ -517,7 +474,6 @@ void VLCPlayer::SetVideoSource(const std::string& videoSource)
             libvlc_media_add_option(media_, "avcodec-hw=none");
         }
   
-        applyDisplayQuality(media_, videoPanel_, app_->GetAppData()->VLCSetupArgs_);
         libvlc_media_player_set_media(mediaPlayer_, media_);
     } 
     catch (const std::exception& e) 
