@@ -240,7 +240,7 @@ SpyderPlayerApp::SpyderPlayerApp(QWidget *parent, AppData *appData): QWidget(par
     connect(stalledVideoTimer_, &QTimer::timeout, this, &SpyderPlayerApp::StalledVideoDetected);
     
     playbackStatusTimer_ = new QTimer(this);
-    int interval = appData_->PlayerType_ == 3000;  //ENUM_PLAYER_TYPE::QTMEDIA ? 3000 : 7000;
+    int interval = 3000;  //appData_->PlayerType_ == ENUM_PLAYER_TYPE::QTMEDIA ? 3000 : 7000;
     playbackStatusTimer_->setInterval(interval);
     connect(playbackStatusTimer_, &QTimer::timeout, this, &SpyderPlayerApp::UpdatePlaybackStatus);
 

@@ -755,7 +755,7 @@ border-radius: 40px;</string>
               <enum>Qt::FocusPolicy::ClickFocus</enum>
              </property>
              <property name="toolTip">
-              <string>Go Back to Last</string>
+              <string>Play Previous Track</string>
              </property>
              <property name="text">
               <string/>
