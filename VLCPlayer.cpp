@@ -200,7 +200,7 @@ void VLCPlayer::SetupPlayer()
 #if defined(Q_OS_WIN)
     libvlc_media_player_set_hwnd(
         mediaPlayer_, reinterpret_cast<void*>(videoPanel_->winId()));
-#elif defined(Q_OS_MAC)
+#elif defined(Q_OS_MACOS)
     libvlc_media_player_set_nsobject(
         mediaPlayer_, reinterpret_cast<void*>(videoPanel_->winId()));
 #elif defined(Q_OS_LINUX)
