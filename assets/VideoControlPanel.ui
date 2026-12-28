@@ -211,7 +211,7 @@ QLabel { color: white; }</string>
               <enum>Qt::FocusPolicy::NoFocus</enum>
              </property>
              <property name="toolTip">
-              <string>Toggle playlist</string>
+              <string>Toggle Playlist</string>
              </property>
              <property name="layoutDirection">
               <enum>Qt::LayoutDirection::LeftToRight</enum>
@@ -339,7 +339,7 @@ QLabel { color: white; }</string>
               <enum>Qt::FocusPolicy::NoFocus</enum>
              </property>
              <property name="toolTip">
-              <string>Toggle fullscreen</string>
+              <string>Toggle Fullscreen</string>
              </property>
              <property name="layoutDirection">
               <enum>Qt::LayoutDirection::LeftToRight</enum>
@@ -383,7 +383,7 @@ QLabel { color: white; }</string>
               <enum>Qt::FocusPolicy::NoFocus</enum>
              </property>
              <property name="toolTip">
-              <string>Mute or unmute</string>
+              <string>Mute or Unmute</string>
              </property>
              <property name="text">
               <string/>
@@ -581,7 +581,7 @@ border-radius: 40px;</string>
               <enum>Qt::FocusPolicy::ClickFocus</enum>
              </property>
              <property name="toolTip">
-              <string>Select audio track</string>
+              <string>Select Audio Track</string>
              </property>
              <property name="styleSheet">
               <string notr="true">QPushButton:disabled { color: rgb(128, 128, 128); }</string>
