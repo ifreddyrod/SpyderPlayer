@@ -1,6 +1,7 @@
 // VLCPlayer.cpp
 #include "VLCPlayer.h"
 #include "SpyderPlayerApp.h"
+#include <QByteArray>
 #include <QDebug>
 #include <QThread>
 #include <QApplication>
@@ -8,9 +9,13 @@
 #include <stdexcept>
 #include <filesystem>
 #include <algorithm>
-#ifdef Q_OS_WIN
 #include <chrono>
 #include <future>
+#include <QCoreApplication>
+#include <QEventLoop>
+#include <QScopedValueRollback>
+
+#ifdef Q_OS_WIN
 // Exclude RPC headers that conflict with std::byte in this translation unit.
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -24,22 +29,22 @@
 
 static void stopVlcPlayer(libvlc_media_player_t *player)
 {
-#ifdef Q_OS_WIN
-    // VLC may send synchronous messages to the Qt window during video teardown.
-    // Finish Stop before reusing or releasing the player. Leave queued commands
-    // and timers for the normal Qt event loop to avoid nested playback actions.
+    // Let the window system service video teardown while VLC stops on a worker.
+    // Always finish before the caller reuses or releases the media player.
     auto stopped = std::async(std::launch::async, [player] {
         libvlc_media_player_stop(player);
     });
     while (stopped.wait_for(std::chrono::milliseconds(5)) == std::future_status::timeout)
     {
+#ifdef Q_OS_WIN
         MSG msg{};
         PeekMessageW(&msg, nullptr, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
+#else
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents |
+                                        QEventLoop::ExcludeSocketNotifiers);
+#endif
     }
     stopped.get();
-#else
-    libvlc_media_player_stop(player);
-#endif
 }
 
 VLCPlayer::VLCPlayer(Ui::PlayerMainWindow* mainWindow, QWidget* parent)
@@ -65,6 +70,7 @@ VLCPlayer::~VLCPlayer()
 {
     PRINT << "VLCPlayer destructor called";
 
+    stopAll_ = true;
     // Stop timers first to prevent pending events
     if (updateTimer_) 
     {
@@ -99,13 +105,7 @@ VLCPlayer::~VLCPlayer()
         // Stop video output before releasing the player.
         try 
         {
-#ifdef Q_OS_WIN
-            // Also stop paused or opening streams before releasing the player.
             stopVlcPlayer(mediaPlayer_);
-#else
-            if (libvlc_media_player_is_playing(mediaPlayer_))
-                stopVlcPlayer(mediaPlayer_);
-#endif
         } catch (const std::exception& e)
         {
             qDebug() << "Error stopping media player in destructor: " << e.what();
@@ -149,15 +149,15 @@ std::vector<const char*> VLCPlayer::GetInitArgs(const QString& VCLSetupParams)
     
     std::vector<const char*> args;
     
-    if (VCLSetupParams.isEmpty()) 
-    {
-        return args;
-    }
-    
-    QStringList argsList = VCLSetupParams.split(' ', Qt::SkipEmptyParts);
+    bool hasAdaptiveLogic = false;
+    const QStringList argsList = VCLSetupParams.split(' ', Qt::SkipEmptyParts);
+    persistentByteArrays.reserve(argsList.size());
     
     for (const QString& arg : argsList) 
     {
+        if (arg == "--adaptive-logic" || arg.startsWith("--adaptive-logic="))
+            hasAdaptiveLogic = true;
+
         persistentByteArrays.push_back(arg.toUtf8());
         args.push_back(persistentByteArrays.back().constData());
         if(arg.contains("--avcodec-hw", Qt::CaseInsensitive))
@@ -166,7 +166,12 @@ std::vector<const char*> VLCPlayer::GetInitArgs(const QString& VCLSetupParams)
         }
     }
     
-    return args;    
+    // Prefer the best available stream regardless of desktop resolution or scaling.
+    // Explicit adaptive logic and resolution limits in VLCSetupArgs still apply.
+    if (!hasAdaptiveLogic)
+        args.push_back("--adaptive-logic=highest");
+
+    return args;
 }
 
 void VLCPlayer::SetupPlayer()
@@ -195,7 +200,7 @@ void VLCPlayer::SetupPlayer()
 #if defined(Q_OS_WIN)
     libvlc_media_player_set_hwnd(
         mediaPlayer_, reinterpret_cast<void*>(videoPanel_->winId()));
-#elif defined(Q_OS_MAC)
+#elif defined(Q_OS_MACOS)
     libvlc_media_player_set_nsobject(
         mediaPlayer_, reinterpret_cast<void*>(videoPanel_->winId()));
 #elif defined(Q_OS_LINUX)
@@ -300,6 +305,9 @@ void VLCPlayer::HandleVLCEvent(const libvlc_event_t* event, void* data)
 
 void VLCPlayer::UpdatePlayerStatus()
 {
+    if (stopAll_)
+        return;
+
     ENUM_PLAYER_STATE currentState = GetPlayerState();
     int subtitleCount = 0;
     //PRINT << "--->UpdatePlayerStatus: " << QSTR(PlayerStateToString(currentState));
@@ -322,6 +330,12 @@ void VLCPlayer::UpdatePlayerStatus()
         stallretryCount_ = 0;
         position_ = libvlc_media_player_get_time(mediaPlayer_);
         UpdatePosition(position_);
+
+        if (const int count = libvlc_audio_get_track_count(mediaPlayer_); count != audioTrackCount_)
+        {
+            audioTrackCount_ = count;
+            emit SIGNAL_AudioTracksChanged();
+        }
 
         subtitleCount = libvlc_video_get_spu_count(mediaPlayer_);
         if (subtitleCount != subtitleCount_)
@@ -407,6 +421,7 @@ void VLCPlayer::UpdatePlayerStatus()
 
 void VLCPlayer::SetVideoSource(const std::string& videoSource)
 {
+    audioTrackCount_ = -1;
     try 
     {
         source_ = videoSource;
@@ -621,7 +636,10 @@ void VLCPlayer::StopPlayback()
     stalledVideoTimer_->stop();
     try
     {
-        if (libvlc_media_player_is_playing(mediaPlayer_))
+        // Qt can dispatch status timers and delayed PlaySource calls during stop.
+        // Restore the previous flag so stall recovery can resume afterwards.
+        QScopedValueRollback<bool> stopping(stopAll_, true);
+        if (mediaPlayer_ && media_)
             stopVlcPlayer(mediaPlayer_);
     }
     catch (const std::exception& e)
@@ -720,7 +738,7 @@ QString VLCPlayer::GetVideoResolution()
     unsigned best_width = 0;
     unsigned best_height = 0;
 
-    // Find the best resolution since VLC will default to it
+    // Report the largest known track. Adaptive selection is handled separately.
     for (unsigned i = 0; i < track_count; i++) 
     {
         libvlc_media_track_t* track = tracks[i];
@@ -755,6 +773,32 @@ QString VLCPlayer::GetVideoResolution()
     return "Unknown";
 }
 
+QList<QPair<int, QString>> VLCPlayer::GetAudioTracks() const
+{
+    QList<QPair<int, QString>> tracks;
+    auto *list = libvlc_audio_get_track_description(mediaPlayer_);
+    for (auto *track = list; track; track = track->p_next)
+    {
+        // VLC includes a Disable entry. The remaining IDs need not be sequential.
+        if (track->i_id >= 0)
+            tracks.append(qMakePair(track->i_id, QString::fromUtf8(track->psz_name).trimmed()));
+    }
+    if (list)
+        libvlc_track_description_list_release(list);
+    return tracks;
+}
+
+int VLCPlayer::GetActiveAudioTrack() const
+{
+    return libvlc_audio_get_track(mediaPlayer_);
+}
+
+void VLCPlayer::SetAudioTrack(int id)
+{
+    if (id >= 0 && libvlc_audio_set_track(mediaPlayer_, id) != 0)
+        qWarning() << "VLC could not select audio track" << id;
+}
+
 QList<QPair<int, QString>> VLCPlayer::GetSubtitleTracks()
 {
     QList<QPair<int, QString>> tracks;
@@ -770,6 +814,11 @@ QList<QPair<int, QString>> VLCPlayer::GetSubtitleTracks()
         libvlc_track_description_list_release(desc);
     }
     return tracks;
+}
+
+int VLCPlayer::GetActiveSubtitleTrack() const
+{
+    return libvlc_video_get_spu(mediaPlayer_);
 }
 
 void VLCPlayer::SetSubtitleTrack(int index)

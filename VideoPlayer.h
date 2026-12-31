@@ -37,6 +37,7 @@ public:
     virtual qint64 GetPosition() = 0;
     virtual void SetVolume(int volume) = 0;
     virtual int GetVolume() = 0;
+    virtual int GetMaxVolume() const { return 100; }
     virtual void Mute(bool mute) = 0;
     virtual bool IsMuted() = 0;
     virtual void SetVideoSource(const std::string& videoSource) = 0;
@@ -47,7 +48,11 @@ public:
     virtual void ChangeUpdateTimerInterval(bool isFullScreen) = 0;
     virtual QString GetVideoResolution() = 0;
     virtual QList<QPair<int, QString>> GetSubtitleTracks() = 0;
+    virtual int GetActiveSubtitleTrack() const = 0;
     virtual void SetSubtitleTrack(int index) = 0;
+    virtual QList<QPair<int, QString>> GetAudioTracks() const = 0;
+    virtual int GetActiveAudioTrack() const = 0;
+    virtual void SetAudioTrack(int id) = 0;
     virtual ENUM_PLAYER_STATE GetPlayerState() = 0;
     virtual QString GetPlayerStatus() = 0;
     QWidget* GetVideoPanel() { return videoWidget_; }
@@ -59,6 +64,7 @@ public:
     void SIGNAL_UpdateDuration(qint64 duration);
     void SIGNAL_PlayerStateChanged(ENUM_PLAYER_STATE state);
     void SIGNAL_ErrorOccured(const std::string& error);
+    void SIGNAL_AudioTracksChanged();
     void SIGNAL_EnableSubtitles(bool enable);
 
 protected:

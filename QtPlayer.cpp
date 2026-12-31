@@ -107,6 +107,7 @@ void QtPlayer::SetupPlayer()
 
         MAX_STALL_RETRIES = app_->GetMaxRetryCount();
         player_ = new QMediaPlayer(this);
+        connect(player_, &QMediaPlayer::tracksChanged, this, &VideoPlayer::SIGNAL_AudioTracksChanged);
         audioOutput_ = new QAudioOutput(this);
         player_->setAudioOutput(audioOutput_);
         player_->setVideoOutput(videoPanel_);
@@ -674,9 +675,43 @@ void QtPlayer::MediaStatusChanged(QMediaPlayer::MediaStatus mediaState)
     }
 }
 
+QList<QPair<int, QString>> QtPlayer::GetAudioTracks() const
+{
+    QList<QPair<int, QString>> tracks;
+    const auto metadata = player_->audioTracks();
+    for (int index = 0; index < metadata.size(); ++index)
+    {
+        const auto &track = metadata.at(index);
+        QString label = track.stringValue(QMediaMetaData::Title).trimmed();
+        const QString language = track.stringValue(QMediaMetaData::Language).trimmed();
+        if (label.isEmpty())
+            label = language;
+        else if (!language.isEmpty() && !label.contains(language, Qt::CaseInsensitive))
+            label += QStringLiteral(" (%1)").arg(language);
+        tracks.append(qMakePair(index, label));
+    }
+    return tracks;
+}
+
+int QtPlayer::GetActiveAudioTrack() const
+{
+    return player_->activeAudioTrack();
+}
+
+void QtPlayer::SetAudioTrack(int id)
+{
+    if (id >= 0 && id < player_->audioTracks().size())
+        player_->setActiveAudioTrack(id);
+}
+
 QList<QPair<int, QString>> QtPlayer::GetSubtitleTracks()
 {
     return subtitleList_;
+}
+
+int QtPlayer::GetActiveSubtitleTrack() const
+{
+    return player_->activeSubtitleTrack();
 }
 
 void QtPlayer::SetSubtitleTrack(int index)

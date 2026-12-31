@@ -55,19 +55,29 @@ private:
     AppData *appData_;
     VideoPlayer* player_ = nullptr;
     QTimer *inactivityTimer_;
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     QTimer videoMouseTimer_;
     QPoint lastVideoMousePos_;
 #endif
     QTimer *stalledVideoTimer_;
     QTimer *playbackStatusTimer_;
-    QMenu  *subtitlesMenu_;
+    class TrackMenu : public QMenu
+    {
+    public:
+        QAction *addTrack(QString label, bool active);
+    protected:
+        void initStyleOption(QStyleOptionMenuItem *option, const QAction *action) const override;
+    };
+    TrackMenu audioTracksMenu_;
+    bool audioTracksAvailable_ = false;
+    void RefreshAudioTracks();
+    void ShowAudioTracks();
+    TrackMenu subtitlesMenu_;
     bool subtitlesEnabled_ = false;
     qint64 videoPosition_ = 0;
     qint64 videoDuration_ = 0;
     bool videoChangesPosition_ = false;
     bool isVideoPlaying_ = false;
-    QPoint controlpanelPosition_ = QPoint(0, 0);
     int volume_ = 100;
     bool retryPlaying_ = true;
     int retryCount_ = 3;
@@ -78,6 +88,8 @@ private:
     Ui::PlayerMainWindow ui_;
     SplashScreen splashscreen_;
     VideoControlPanel controlpanel_;
+    // Declare the parent first so its member child is destroyed before it.
+    QWidget fullscreenOverlay_{this, Qt::Tool | Qt::FramelessWindowHint};
     VideoControlPanel controlpanelFS_;
     VideoOverlay* overlay_;
     PlaylistManager* playlistManager_;
@@ -97,7 +109,8 @@ private:
     void PlayerNormalScreen();
     void PlayerFullScreen();
     void PlayerMinimized();
-    void ShowControlPanel(bool initial = false);
+    void ShowControlPanel();
+    void HideFullscreenControls();
     void ToggleControlPanel();
     void TogglePlaylistView();
     void ChangePlayingUIStates(bool isPlaying);
@@ -108,7 +121,6 @@ private:
     void ShowVideoResolution();
     void EnableSubtitles(bool enable);
     void ShowSubtitleTracks();
-    void SelectSubtitleTrack(QAction* menuItem);
     void UserActivityDetected();
     void StalledVideoDetected();
     void ShowSettings();
@@ -127,10 +139,9 @@ private:
     void PlayNextChannel();
     void PlayPreviousChannel();
     void PlayLastChannel();
-    void FullVolumePlayer();
-    void ChangeVolume();
-    void IncreaseVolume();
-    void DecreaseVolume();
+    void ToggleFullScreen();
+    void ChangeVolume(int volume);
+    void AdjustVolume(int delta);
     void UpdateVolumeSlider(int volume);
     void OnPositionSliderPressed();
     void OnPositionSliderMoved();

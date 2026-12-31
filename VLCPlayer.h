@@ -34,11 +34,16 @@ public:
     qint64 GetVideoDuration() override;
     void SetVolume(int volume) override;
     int GetVolume() override;
+    int GetMaxVolume() const override { return 200; }
     bool IsMuted() override;
     void Mute(bool mute) override;
     QString GetVideoResolution() override;
     QList<QPair<int, QString>> GetSubtitleTracks() override;
+    int GetActiveSubtitleTrack() const override;
     void SetSubtitleTrack(int index) override;
+    QList<QPair<int, QString>> GetAudioTracks() const override;
+    int GetActiveAudioTrack() const override;
+    void SetAudioTrack(int id) override;
     ENUM_PLAYER_STATE GetPlayerState() override;
     QString GetPlayerStatus() override;
     void SetVideoTitle(const QString& text) override;
@@ -81,6 +86,7 @@ private:
     QTimer* updateTimer_;
     QTimer* stalledVideoTimer_;
     bool isMuted_ = false;
+    int audioTrackCount_ = -1;
     int subtitleCount_;
     QList<QPair<int, QString>> subtitleList_;
     int subtitleIndex_;
